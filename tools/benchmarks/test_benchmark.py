@@ -1,4 +1,6 @@
 import contextlib
+import ctypes
+import errno
 import hashlib
 import importlib.util
 import io
@@ -8,6 +10,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location('language_benchmark',Path(__file__).with_name('benchmark.py'))
 bench = importlib.util.module_from_spec(spec);spec.loader.exec_module(bench)
@@ -92,6 +95,37 @@ class BenchmarkTests(unittest.TestCase):
             self.assertGreater(result['peakMemoryBytes'],4_000_000)
             self.assertEqual(result['hardMemoryLimitBytes'],128*1024*1024)
             self.assertEqual([phase['stage'] for phase in result['phases']],['Counting','Complete'])
+            if sys.platform == 'darwin':
+                self.assertEqual(result['memoryMetric'], 'macOS sampled resident bytes (native child)')
+
+    def test_macos_memory_query_reports_bytes_without_linux_proc(self):
+        def query(pid, flavor, argument, destination, size):
+            self.assertEqual((pid, flavor, argument, size), (123, 4, 0, 96))
+            info = ctypes.cast(destination, ctypes.POINTER(bench.MacOSTaskInfo)).contents
+            info.resident_size = 12_345_678
+            return size
+        with mock.patch.object(bench.ctypes, 'CDLL') as load:
+            load.return_value.proc_pidinfo.side_effect = query
+            reader = bench.MacOSMemory()
+            self.assertEqual(reader.resident_bytes(123), 12_345_678)
+            load.assert_called_once_with('/usr/lib/libproc.dylib', use_errno=True)
+
+    def test_macos_memory_query_distinguishes_exit_from_sampling_failure(self):
+        with mock.patch.object(bench.ctypes, 'CDLL') as load:
+            query = load.return_value.proc_pidinfo
+            reader = bench.MacOSMemory()
+            def gone(*unused):
+                ctypes.set_errno(errno.ESRCH)
+                return 0
+            query.side_effect = gone
+            self.assertIsNone(reader.resident_bytes(123))
+            def denied(*unused):
+                ctypes.set_errno(errno.EACCES)
+                return 0
+            query.side_effect = denied
+            with self.assertRaises(PermissionError): reader.resident_bytes(123)
+            query.side_effect = lambda *unused: 88
+            with self.assertRaises(RuntimeError): reader.resident_bytes(123)
 
     def test_queries_never_include_the_entire_expected_word(self):
         with tempfile.TemporaryDirectory() as temporary:

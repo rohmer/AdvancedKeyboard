@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import collections
 import ctypes
+import errno
 import hashlib
 import json
 import math
@@ -295,10 +296,46 @@ class WindowsJob:
         if self.handle: self.kernel.CloseHandle(self.handle); self.handle = None
 
 
+class MacOSTaskInfo(ctypes.Structure):
+    # ABI from Apple's sys/proc_info.h, PROC_PIDTASKINFO (available since 10.5).
+    # https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/proc_info.h
+    _fields_ = [(name, ctypes.c_uint64) for name in (
+        'virtual_size', 'resident_size', 'total_user', 'total_system',
+        'threads_user', 'threads_system')]
+    _fields_ += [(name, ctypes.c_int32) for name in (
+        'policy', 'faults', 'pageins', 'cow_faults', 'messages_sent',
+        'messages_received', 'syscalls_mach', 'syscalls_unix', 'csw',
+        'threadnum', 'numrunning', 'priority')]
+
+
+class MacOSMemory:
+    """Sample the native child's resident bytes using the system libproc ABI."""
+    def __init__(self):
+        self.library = ctypes.CDLL('/usr/lib/libproc.dylib', use_errno=True)
+        self.query = self.library.proc_pidinfo
+        self.query.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64,
+                               ctypes.c_void_p, ctypes.c_int]
+        self.query.restype = ctypes.c_int
+
+    def resident_bytes(self, pid: int):
+        info = MacOSTaskInfo()
+        ctypes.set_errno(0)
+        size = self.query(pid, 4, 0, ctypes.byref(info), ctypes.sizeof(info))
+        if size == ctypes.sizeof(info):
+            return int(info.resident_size)
+        error = ctypes.get_errno()
+        if size <= 0 and error in (errno.ESRCH, errno.ENOENT):
+            return None  # The child may exit between poll() and this query.
+        if size <= 0:
+            raise OSError(error or errno.EIO, 'Cannot read benchmark child memory with libproc')
+        raise RuntimeError('libproc returned incomplete benchmark memory information')
+
+
 def run_process(command: list[str], output: Path, limit_bytes: int, timeout: float):
     output.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
     job = None
+    mac_memory = MacOSMemory() if sys.platform == 'darwin' else None
     sampled_peak_rss = 0
     phases = []
     pending = b''
@@ -325,12 +362,16 @@ def run_process(command: list[str], output: Path, limit_bytes: int, timeout: flo
                 if time.perf_counter() - started > timeout:
                     child.kill(); child.wait(); raise TimeoutError('Benchmark wall-clock limit exceeded')
                 if os.name != 'nt':
-                    try:
-                        status = Path(f'/proc/{child.pid}/status').read_text()
-                        match = re.search(r'^VmHWM:\s+(\d+) kB',status,re.M)
-                        if match: sampled_peak_rss = max(sampled_peak_rss,int(match[1])*1024)
-                        if sampled_peak_rss > limit_bytes: child.kill(); child.wait(); raise MemoryError('Benchmark RSS ceiling exceeded')
-                    except FileNotFoundError: pass
+                    if mac_memory:
+                        resident = mac_memory.resident_bytes(child.pid)
+                        if resident is not None: sampled_peak_rss = max(sampled_peak_rss, resident)
+                    else:
+                        try:
+                            status = Path(f'/proc/{child.pid}/status').read_text()
+                            match = re.search(r'^VmHWM:\s+(\d+) kB',status,re.M)
+                            if match: sampled_peak_rss = max(sampled_peak_rss,int(match[1])*1024)
+                        except FileNotFoundError: pass
+                    if sampled_peak_rss > limit_bytes: child.kill(); child.wait(); raise MemoryError('Benchmark RSS ceiling exceeded')
                 time.sleep(.05)
             peak = job.peak() if job else sampled_peak_rss
             progress()
@@ -339,7 +380,9 @@ def run_process(command: list[str], output: Path, limit_bytes: int, timeout: flo
                 phase['secondsUntilNextStage']=(phases[index+1]['atSeconds'] if index+1<len(phases) else elapsed)-phase['atSeconds']
             result = {'command': command, 'executableSHA256': digest_file(Path(command[0])),
                 'wallSeconds': elapsed, 'peakMemoryBytes': peak, 'phases':phases,
-                'memoryMetric': 'Windows job peak private committed bytes (process tree)' if job else 'Linux sampled VmHWM RSS (native child)',
+                'memoryMetric': ('Windows job peak private committed bytes (process tree)' if job else
+                                 'macOS sampled resident bytes (native child)' if mac_memory else
+                                 'Linux sampled VmHWM RSS (native child)'),
                 'hardMemoryLimitBytes': limit_bytes, 'exitCode': child.returncode,
                 'platform': platform.platform(), 'logicalCPUs': os.cpu_count()}
         finally:

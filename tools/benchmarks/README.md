@@ -52,7 +52,9 @@ Cold means an empty dedicated training cache with caching enabled; warm reuses
 that cache. OS file caches are not flushed. Four workers, a 512 MiB requested
 optimized training budget and a 2 GiB native job private-commit ceiling are the
 default. Windows reports job peak private committed bytes; Linux samples native
-child `VmHWM` RSS and checks its threshold. These are different metrics and
+child `VmHWM` RSS and checks its threshold. macOS samples the native child's
+resident bytes through the system `libproc` API and applies the same sampled
+RSS ceiling. These are different metrics and
 enforcement mechanisms. A separate Python index builder's memory is outside
 the native job, although its elapsed time contributes to artifact-ready time.
 
