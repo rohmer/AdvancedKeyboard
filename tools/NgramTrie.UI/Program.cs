@@ -39,7 +39,9 @@ internal sealed class GeneratorForm : Form
     private readonly TextBox bigrams = new() { PlaceholderText = "Automatic" };
     private readonly TextBox trigrams = new() { PlaceholderText = "Automatic" };
     private readonly NumericUpDown workers = new() { Minimum = 1, Maximum = 1024, Value = Math.Min(Environment.ProcessorCount, 1024) };
-    private readonly CheckBox useCache = new() { Checked = true, Text = "Reuse saved counts", AutoSize = true };
+    private readonly CheckBox useCache = new() { Name = "reuseCache", Checked = true, Text = "Reuse saved counts", AutoSize = true };
+    private readonly TextBox cacheDirectory = new() { Name = "cacheDirectory", AccessibleName = "Cache folder", Dock = DockStyle.Fill };
+    private readonly Button browseCacheDirectory = new() { Name = "browseCacheDirectory", Text = "Browse…", AutoSize = true };
     private readonly CheckBox lowMemory = new() { Checked = true, Text = "Keep counts on disk", AutoSize = true };
     private readonly ComboBox format = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240 };
     private readonly ComboBox smoothing = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
@@ -89,6 +91,7 @@ internal sealed class GeneratorForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Font;
         output.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "model.ngtr");
+        cacheDirectory.Text = UiSettingsStore.DefaultCacheDirectory;
         language.Items.AddRange(Languages);
         language.SelectedItem = Languages[0];
         format.Items.AddRange(["Compressed radix (NGTR v4)", "Compact (NGTR v3)", "Legacy (NGTR v2)"]);
@@ -133,15 +136,16 @@ internal sealed class GeneratorForm : Form
         AddRow("N-gram counts", limits, 11);
         useCache.Text = "Reuse counts and trained models";
         AddRow("Cache", useCache, 12);
-        AddRow("Low-memory mode", lowMemory, 13);
+        AddRow("Cache folder", cacheDirectory, 13, browseCacheDirectory);
+        AddRow("Low-memory mode", lowMemory, 14);
 
         backend.Text = GenerationBackend.Describe();
         backend.MaximumSize = new Size(550, 0);
-        AddRow("Generation engine", backend, 14);
+        AddRow("Generation engine", backend, 15);
         AddRow("Size budgets", new Label { AutoSize = true, MaximumSize = new Size(550, 0),
-            Text = "Radix budgets include the lookup index. Compatibility formats keep their original trie-only budget. Additional sizes reuse the same training run." }, 15);
+            Text = "Radix budgets include the lookup index. Compatibility formats keep their original trie-only budget. Additional sizes reuse the same training run." }, 16);
         AddRow("Scoring choices", new Label { AutoSize = true, MaximumSize = new Size(550, 0),
-            Text = "Counts is the default. Modified Kneser-Ney can improve next-word context, but costs model space and training time. Benchmark your language and size profile." }, 16);
+            Text = "Counts is the default. Modified Kneser-Ney can improve next-word context, but costs model space and training time. Benchmark your language and size profile." }, 17);
         var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
         actions.Controls.AddRange([generate, stop]);
         AddWide(actions, 0, SizeType.AutoSize);
@@ -152,6 +156,9 @@ internal sealed class GeneratorForm : Form
 
         add.Click += (_, _) => AddFolder();
         browse.Click += (_, _) => ChooseOutput();
+        browseCacheDirectory.Click += (_, _) => ChooseCacheDirectory();
+        cacheDirectory.Validated += (_, _) => SaveSettings();
+        useCache.CheckedChanged += (_, _) => UpdateCacheControls();
         generate.Click += Generate;
         stop.Click += (_, _) => { stop.Enabled = false; current?.Cancel(); };
         timer.Tick += (_, _) => UpdateProgress();
@@ -164,6 +171,7 @@ internal sealed class GeneratorForm : Form
         FormClosed += (_, _) => timer.Dispose();
         AcceptButton = generate;
         LoadSettings();
+        UpdateCacheControls();
 
         void AddRow(string label, Control field, int row, Control? button = null)
         {
@@ -197,6 +205,29 @@ internal sealed class GeneratorForm : Form
         if (dialog.ShowDialog(this) == DialogResult.OK) output.Text = dialog.FileName;
     }
 
+    private void ChooseCacheDirectory()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Choose a folder for saved n-gram counts and trained models",
+            UseDescriptionForTitle = true,
+            SelectedPath = Directory.Exists(cacheDirectory.Text) ? cacheDirectory.Text :
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        cacheDirectory.Text = dialog.SelectedPath;
+        SaveSettings();
+    }
+
+    internal string[] BuildCacheArguments()
+    {
+        if (!useCache.Checked) return ["--no-cache"];
+        string path = UiSettingsStore.ResolveCacheDirectory(cacheDirectory.Text);
+        if (File.Exists(path)) throw new ArgumentException("The cache folder names an existing file.");
+        cacheDirectory.Text = path;
+        return ["--cache-dir", path];
+    }
+
     private async void Generate(object? sender, EventArgs e)
     {
         var folders = directories.Lines.Select(line => line.Trim().Trim('"')).Where(line => line.Length != 0)
@@ -204,6 +235,10 @@ internal sealed class GeneratorForm : Form
         if (folders.Length == 0) { status.Text = "Add at least one corpus file or folder."; return; }
         var missing = folders.FirstOrDefault(path => !Directory.Exists(path) && !File.Exists(path));
         if (missing is not null) { status.Text = $"Corpus input not found: {missing}"; return; }
+        string[] cacheArguments;
+        try { cacheArguments = BuildCacheArguments(); }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException)
+        { status.Text = $"Choose a valid cache folder: {error.Message}"; return; }
         string? offensiveWordLists = null;
         if (removeOffensiveWords.Checked)
         {
@@ -254,7 +289,7 @@ internal sealed class GeneratorForm : Form
         AddOption("--bigrams", bigrams);
         AddOption("--trigrams", trigrams);
         if (!includeSubdirectories.Checked) args.Add("--no-subdirectories");
-        if (!useCache.Checked) args.Add("--no-cache");
+        args.AddRange(cacheArguments);
         if (lowMemory.Checked) args.Add("--low-memory");
         if (removeOffensiveWords.Checked) args.AddRange(["--offensive-wordlists", offensiveWordLists!]);
         else args.Add("--keep-offensive-words");
@@ -346,6 +381,7 @@ internal sealed class GeneratorForm : Form
             trigrams.Text = saved.Trigrams;
             workers.Value = Math.Clamp(saved.Workers, workers.Minimum, workers.Maximum);
             useCache.Checked = saved.Cache;
+            cacheDirectory.Text = string.IsNullOrWhiteSpace(saved.CacheDirectory) ? UiSettingsStore.DefaultCacheDirectory : saved.CacheDirectory;
             lowMemory.Checked = saved.LowMemory;
             format.SelectedIndex = saved.Format == "radix" ? 0 : saved.Format == "compact" ? 1 : saved.Format == "legacy" ? 2 : saved.Compact ? 1 : 2;
             smoothing.SelectedIndex = saved.Smoothing == "modified-kn" && format.SelectedIndex == 0 ? 0 : 1;
@@ -365,7 +401,8 @@ internal sealed class GeneratorForm : Form
                 (int)workers.Value, useCache.Checked, lowMemory.Checked, format.SelectedIndex != 2, SelectedLanguage,
                 includeSubdirectories.Checked, format.SelectedIndex == 0 ? "radix" : format.SelectedIndex == 1 ? "compact" : "legacy",
                 smoothing.SelectedIndex == 0 ? "modified-kn" : "counts", (int)memory.Value, profiles.Text,
-                RemoveOffensiveWords: removeOffensiveWords.Checked));
+                RemoveOffensiveWords: removeOffensiveWords.Checked,
+                CacheDirectory: string.IsNullOrWhiteSpace(cacheDirectory.Text) ? UiSettingsStore.DefaultCacheDirectory : cacheDirectory.Text.Trim()));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { status.Text = $"Could not save settings: {error.Message}"; }
@@ -374,10 +411,16 @@ internal sealed class GeneratorForm : Form
     private void SetRunning(bool running)
     {
         foreach (var control in new Control[] { directories, includeSubdirectories, removeOffensiveWords, output, language, bytes, unigrams,
-            bigrams, trigrams, workers, useCache, lowMemory, format, smoothing, memory, profiles, add, browse, generate })
+            bigrams, trigrams, workers, useCache, cacheDirectory, browseCacheDirectory, lowMemory, format, smoothing, memory, profiles, add, browse, generate })
             control.Enabled = !running;
         stop.Enabled = running;
         UpdateFormat();
+        UpdateCacheControls();
+    }
+
+    private void UpdateCacheControls()
+    {
+        cacheDirectory.Enabled = browseCacheDirectory.Enabled = current is null && useCache.Checked;
     }
 
     private void UpdateFormat(bool selectDefault = false)

@@ -25,6 +25,12 @@ tools' existing local application data directories. Choose corpus/output paths
 outside the installation folder. Uninstall removes only the installed inventory
 and leaves unknown files, corpora, output models and user settings intact.
 
+In Build n-grams > Trie generator, Cache folder > Browse selects where reusable
+counts and trained models are stored. The default is the permanent per-user
+folder %LOCALAPPDATA%\espos-ngram-dotnet\cache. The selected location is saved
+between runs. Leave Reuse counts and trained models checked to use it; changing
+trie size can reuse the existing counts. The folder is created on first use.
+
 The offensive-word filter is checked by default and uses only the chosen
 language's curated starter list. These lists are not exhaustive and require
 context/language review; their README and original attribution remain under

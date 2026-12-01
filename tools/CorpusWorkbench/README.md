@@ -10,6 +10,17 @@ After collecting text, open **Trie generator** and click **Use collected corpora
 
 Fresh settings use **Compressed radix (NGTR v4) + Counts**, a 262,144-byte combined model/index budget and a 512 MiB RAM workspace shared by active workers. Saved explicit settings retain their behavior. Compatibility v3/v2 exports remain available with Counts scoring and historical NGTR-only byte caps. Radix budgets include the `.ngix` lookup index; keep it beside the `.ngtr` file when deploying. Additional sizes, such as `16384,262144`, reuse counting/training and create `<stem>-<bytes>.ngtr` siblings. Batch profiles are available only for radix, and disabled compatibility controls preserve their saved values.
 
+In **Build n-grams → Trie generator**, leave **Reuse counts and trained models**
+checked to reuse counts between runs. **Cache folder → Browse…** selects their
+location; it defaults to `%LOCALAPPDATA%\espos-ngram-dotnet\cache`, outside Windows
+temporary storage. The selected folder is remembered along with the other
+generation settings. Existing settings without a cache folder use this permanent
+default. The folder is created when generation first uses it. Changing trie size
+reuses compatible counts; corpus contents, language and filtering changes are
+checked before reuse. Unchecking reuse preserves the selected path but bypasses
+the cache. Existing caches in the old temporary folder are left untouched; select
+that folder to reuse them, or allow the first run to populate the permanent cache.
+
 **Modified Kneser-Ney** is an explicit radix scoring option. It trains interpolated trigram probabilities and normalizes backoff after pruning. French validation showed some larger-profile next-word gains, alongside small-profile vocabulary/completion and correction costs. It adds training/metadata work and is not universally more accurate; benchmark the language and profile you intend to deploy. Counts stays the default. `tools/benchmarks/README.md` describes the evaluation method.
 
 The generation-engine label reports the available backend and full helper path. Put `UICreatorModelGen.exe` beside the application, build it under an ancestor's `tools/NativeTrieGenerator/bin`, or set `UICREATOR_MODELGEN` to its executable. The new GUI format/scoring, RAM and batch controls require a current native helper, which is checked for supported capabilities. Missing or outdated helpers produce a clear error. The managed C# CLI remains available for its original options; failed native runs do not silently start a second full generation. Progress and Stop remain connected to the UI. Temporary counts use local storage, and completed output files are replaced atomically individually; a batch/model-index pair is not one filesystem transaction.
