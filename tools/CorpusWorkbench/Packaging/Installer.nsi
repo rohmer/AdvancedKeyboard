@@ -60,6 +60,14 @@ Function .onInit
     ${IfNot} ${Errors}
         StrCpy $Isolated "1"
     ${EndIf}
+    StrCmp $Isolated "1" 0 initialized
+    ; Test callers must supply a separate prefix. Never mark the normal
+    ; per-user directory as an isolated installation by accident.
+    GetFullPathName $0 "$INSTDIR"
+    StrCmp $0 "$LOCALAPPDATA\Programs\CorpusWorkbench" 0 initialized
+    SetErrorLevel 2
+    Abort
+initialized:
 FunctionEnd
 
 Section "Corpus Workbench" Application
@@ -72,7 +80,9 @@ existing_installation:
     ReadINIStr $OldIsolated "$INSTDIR\install-mode.ini" "Installer" "Isolated"
     StrCmp $OldIsolated $Isolated 0 foreign_directory
     IfFileExists "$INSTDIR\Uninstall.exe" 0 foreign_directory
+    ClearErrors
     ExecWait '$\"$INSTDIR\Uninstall.exe$\" /S _?=$INSTDIR' $0
+    IfErrors upgrade_failed
     StrCmp $0 "0" 0 upgrade_failed
     Delete "$INSTDIR\Uninstall.exe"
     Goto install_files
@@ -103,13 +113,16 @@ upgrade_failed:
     SetErrorLevel 4
     Abort
 install_files:
+    ClearErrors
     SetOutPath "$INSTDIR"
     !insertmacro InstallOwnedFiles
+    IfErrors install_failed
     SetOutPath "$INSTDIR"
     WriteINIStr "$INSTDIR\install-mode.ini" "Installer" "Product" "CorpusWorkbench"
     WriteINIStr "$INSTDIR\install-mode.ini" "Installer" "Version" "${RELEASE_VERSION}"
     WriteINIStr "$INSTDIR\install-mode.ini" "Installer" "Isolated" "$Isolated"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
+    IfErrors install_failed
     StrCmp $Isolated "1" installed
     WriteRegStr HKCU "Software\ESP-OS\CorpusWorkbench" "InstallDir" "$INSTDIR"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CorpusWorkbench" "DisplayName" "Corpus Workbench"
@@ -124,7 +137,15 @@ install_files:
     CreateDirectory "$SMPROGRAMS\Corpus Workbench"
     CreateShortcut "$SMPROGRAMS\Corpus Workbench\Corpus Workbench.lnk" "$INSTDIR\CorpusWorkbench.exe" "" "$INSTDIR\CorpusWorkbench.exe"
     CreateShortcut "$SMPROGRAMS\Corpus Workbench\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
+    IfErrors install_failed
 installed:
+    SetErrorLevel 0
+    Goto installation_done
+install_failed:
+    MessageBox MB_ICONSTOP "Corpus Workbench could not install all required files or registration. Close the application, check the destination, and try again." /SD IDOK
+    SetErrorLevel 5
+    Abort
+installation_done:
 SectionEnd
 
 Function un.onInit
@@ -158,4 +179,7 @@ unregister_done:
     Delete "$INSTDIR\install-mode.ini"
     Delete "$INSTDIR\Uninstall.exe"
     RMDir "$INSTDIR"
+    ; A retained unknown file can leave the directory nonempty. It is not an
+    ; uninstall failure: exact owned-file deletion was verified by the macro.
+    SetErrorLevel 0
 SectionEnd

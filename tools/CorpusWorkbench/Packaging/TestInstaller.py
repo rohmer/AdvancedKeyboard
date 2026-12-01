@@ -114,6 +114,33 @@ def run(command, environment: dict, *, timeout: int = 180) -> subprocess.Complet
     return result
 
 
+def reject(command, environment: dict, expected: int) -> None:
+    result = subprocess.run(command, env=environment, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                            timeout=180, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if result.returncode != expected:
+        raise RuntimeError(f"Expected installer failure {expected}, got {result.returncode}: {result.stdout[-1000:]} {result.stderr[-1000:]}")
+
+
+class DenyDelete:
+    """Hold one owned fixture file open without FILE_SHARE_DELETE."""
+    def __init__(self, path: Path):
+        self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.kernel.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p,
+                                          ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p]
+        self.kernel.CreateFileW.restype = ctypes.c_void_p
+        self.kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        self.kernel.CloseHandle.restype = ctypes.c_int
+        self.handle = self.kernel.CreateFileW(str(path), 0x80000000, 1, None, 3, 0x80, None)
+        if self.handle == ctypes.c_void_p(-1).value:
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.kernel.CloseHandle(self.handle)
+
+
 def installed_files(prefix: Path, records: list[dict], payload: Path) -> None:
     for record in records:
         path = prefix / record["path"]
@@ -151,9 +178,21 @@ def main() -> None:
     temporary.mkdir()
     environment = dict(os.environ, TEMP=str(temporary), TMP=str(temporary))
     before = production_snapshot()
+    # Parents depend on a real nonzero result, including under silent install.
+    # These cases must fail before changing a foreign or normal installation.
+    reject(subprocess.list2cmdline([str(installer), "/S", "/ISOLATED"]), environment, 2)
+    foreign = output / "foreign"
+    foreign.mkdir()
+    original = foreign / "user-corpus.txt"
+    original.write_bytes(b"Never replace unrelated files.\n")
+    reject(subprocess.list2cmdline([str(installer), "/S", "/ISOLATED"]) + " /D=" + str(foreign), environment, 3)
+    if list(foreign.iterdir()) != [original] or original.read_bytes() != b"Never replace unrelated files.\n":
+        raise RuntimeError("Rejected foreign destination was changed")
     # /D must be last and unquoted in NSIS's native command-line grammar.
     command = subprocess.list2cmdline([str(installer), "/S", "/ISOLATED"]) + " /D=" + str(prefix)
     run(command, environment)
+    installed_files(prefix, records, payload)
+    reject(subprocess.list2cmdline([str(installer), "/S"]) + " /D=" + str(prefix), environment, 3)
     installed_files(prefix, records, payload)
     if production_snapshot() != before:
         raise RuntimeError("Isolated installation changed production registration or preferences")
@@ -194,6 +233,13 @@ def main() -> None:
 
     sentinel = prefix / "user-corpus-must-survive.txt"
     sentinel.write_bytes(b"Preserve user corpus files.\n")
+    # An upgrade must not report success if an old required file is locked.
+    # _?= runs the old uninstaller synchronously in place, matching parent use.
+    with DenyDelete(prefix / "CorpusWorkbench.exe"):
+        reject(command, environment, 4)
+        reject(subprocess.list2cmdline([str(prefix / "Uninstall.exe"), "/S"]) + " _?=" + str(prefix), environment, 5)
+    if not (prefix / "CorpusWorkbench.exe").is_file() or not (prefix / "install-mode.ini").is_file():
+        raise RuntimeError("Failed uninstall lost its ownership marker or locked file")
     run(command, environment)
     installed_files(prefix, records, payload)
     if sentinel.read_bytes() != b"Preserve user corpus files.\n":
@@ -211,6 +257,8 @@ def main() -> None:
                "sha256": digest(installer), "payloadFiles": len(records), "unknownFilesPreserved": True,
                "productionStateUnchanged": True, "applicationSmoke": smoke.name}
     summary["nativeRadixFilteringSmoke"] = True
+    summary["silentFailureExitCodes"] = {"isolatedDefault": 2, "foreignDirectory": 3, "modeMismatch": 3,
+                                          "lockedUpgrade": 4, "lockedOwnedFile": 5}
     (output / "report.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print("Corpus Workbench isolated install/application/upgrade/uninstall passed: " + str(output))
 

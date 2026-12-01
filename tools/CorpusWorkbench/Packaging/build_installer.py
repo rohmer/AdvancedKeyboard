@@ -33,6 +33,18 @@ def digest(path: Path) -> str:
     return value.hexdigest()
 
 
+def source_state() -> dict:
+    """Record the producer checkout without requiring Git in source archives."""
+    try:
+        revision = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+        changes = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=no"],
+                                 check=True, capture_output=True, text=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return {"sourceRevision": None, "sourceDirty": None}
+    return {"sourceRevision": revision, "sourceDirty": bool(changes.strip())}
+
+
 def safe_name(value: str) -> str:
     path = PurePosixPath(value)
     if not value or path.is_absolute() or any(part in ("", ".", "..") for part in path.parts) or any(
@@ -94,6 +106,9 @@ def write_file_macros(payload: Path, records: list[dict], target: Path) -> None:
     lines += ["!macroend", "", "!macro UninstallOwnedFiles"]
     for name in names:
         lines.append('  Delete "$INSTDIR\\' + name.replace('/', '\\').replace('$', '$$') + '"')
+        lines.append('  IfFileExists "$INSTDIR\\' + name.replace('/', '\\').replace('$', '$$') + '" 0 +3')
+        lines.append('    SetErrorLevel 5')
+        lines.append('    Abort')
     for folder in sorted(directories, key=lambda value: (-len(PurePosixPath(value).parts), value)):
         lines.append('  RMDir "$INSTDIR\\' + folder.replace('/', '\\').replace('$', '$$') + '"')
     lines += ["!macroend", ""]
@@ -179,7 +194,7 @@ def validate_payload(payload: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="0.9.6.1")
+    parser.add_argument("--version", default="0.9.6.2")
     parser.add_argument("--native-runtime", type=Path, required=True, help="Verified x64 native helper and matching VC runtime directory")
     parser.add_argument("--nsis", type=Path, help="makensis.exe; required unless --stage-only")
     parser.add_argument("--build-root", type=Path)
@@ -226,6 +241,7 @@ def main() -> None:
     installer = packages / f"CorpusWorkbench-{args.version}-windows-x64-setup.exe"
     result = {"payload": str(payload), "files": len(records), "payloadBytes": sum(item["bytes"] for item in records),
               "installer": str(installer), "include": str(include)}
+    result.update(source_state())
     if not args.stage_only:
         if args.nsis is None or not args.nsis.is_file():
             parser.error("Provide --nsis path/to/makensis.exe")

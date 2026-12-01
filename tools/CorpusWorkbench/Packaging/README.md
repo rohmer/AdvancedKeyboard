@@ -13,7 +13,7 @@ checksums. Supply a verified native runtime folder containing the x64
 `vcruntime140_1.dll` (the normal Creator runtime contains these files).
 
 ```powershell
-python tools/CorpusWorkbench/Packaging/build_installer.py --version 0.9.6.1 `
+python tools/CorpusWorkbench/Packaging/build_installer.py --version 0.9.6.2 `
   --native-runtime C:\verified-native-runtime --nsis C:\NSIS\makensis.exe
 ```
 
@@ -42,5 +42,27 @@ it uses an isolated Workbench store and disposes pages without their
 settings-saving FormClosing handlers.
 
 The `.sha256` and producer manifest beside the setup are build/release evidence.
+The producer manifest records `sourceRevision` and `sourceDirty` when built from
+a Git checkout; release builds should identify their final clean revision.
 Installer-only distribution collectors copy the setup executable, not these
 sidecars or the publish/build directories.
+
+## Bundling from another setup
+
+The ESP-OS and LVGL UI Creator setups can bundle this executable and invoke it
+with `/S`. It installs or upgrades the shared per-user Workbench at
+`%LOCALAPPDATA%\Programs\CorpusWorkbench`. Wait for the process and require exit
+code zero before reporting that the parent setup succeeded. A child failure must
+fail the parent installation; do not silently skip Workbench. Parent uninstall
+must leave the independently registered Workbench intact because both products
+can use it.
+
+For isolated installer tests, use `/S /ISOLATED /D=<new owned prefix>`, with `/D`
+last using NSIS's unquoted-directory grammar. Isolated mode suppresses normal
+registry entries and shortcuts, requires a separate prefix, and cannot replace a
+production-mode installation. The checks exercise rejection of foreign folders,
+mode mismatches and locked-file failures as well as a successful upgrade. Exit
+codes are 0 for success, 2 for unsupported/isolation setup, 3 for foreign/mismatched
+ownership, 4 for a failed previous uninstaller, and 5 for required file or
+registration I/O failure. User files and preferences remain outside parent
+uninstall ownership.

@@ -31,6 +31,7 @@ class WorkbenchPackagingTests(unittest.TestCase):
         self.assertEqual(len(records), 2)
         self.assertIn('File "/oname=application.exe"', text)
         self.assertIn('Delete "$INSTDIR\\application.exe"', text)
+        self.assertIn('IfFileExists "$INSTDIR\\application.exe" 0 +3\n    SetErrorLevel 5\n    Abort', text)
         self.assertIn('Delete "$INSTDIR\\data\\nested\\file $$ literal.txt"', text)
         self.assertIn('Delete "$INSTDIR\\install-manifest.json"', text)
         self.assertLess(text.index('RMDir "$INSTDIR\\data\\nested"'), text.index('RMDir "$INSTDIR\\data"'))
