@@ -25,6 +25,8 @@ ASSEMBLIES = ("CorpusWorkbench", "CorpusCrawler", "WikipediaCorpus", "NgramTrie"
 CRT = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 CRT_BY_ARCH = {"x64": CRT, "x86": ("msvcp140.dll", "vcruntime140.dll")}
 RUNTIME_VERSION = "8.0.34"
+ICON_FILE = HERE.parent / "Resources" / "CorpusWorkbench.ico"
+ICON_RESOURCE = "CorpusWorkbench.AppIcon.ico"
 
 
 def digest(path: Path) -> str:
@@ -45,6 +47,27 @@ def source_state() -> dict:
     except (OSError, subprocess.CalledProcessError):
         return {"sourceRevision": None, "sourceDirty": None}
     return {"sourceRevision": revision, "sourceDirty": bool(changes.strip())}
+
+
+def validate_icon(path: Path) -> None:
+    """Require complete Windows icon frames before building a branded setup."""
+    data = path.read_bytes()
+    if len(data) < 6 or data[:4] != b"\0\0\1\0":
+        raise ValueError("Invalid Corpus Workbench Windows icon")
+    count = struct.unpack_from("<H", data, 4)[0]
+    if not count or len(data) < 6 + 16 * count:
+        raise ValueError("Truncated Corpus Workbench icon directory")
+    sizes = set()
+    for index in range(count):
+        width, height, _, reserved, planes, bits, size, offset = struct.unpack_from("<BBBBHHII", data, 6 + 16 * index)
+        width, height = width or 256, height or 256
+        if width != height or reserved or planes not in (0, 1) or bits != 32 or size == 0 or offset < 6 + 16 * count or offset + size > len(data):
+            raise ValueError("Invalid or truncated Corpus Workbench icon frame")
+        if width in sizes:
+            raise ValueError("Duplicate Corpus Workbench icon size")
+        sizes.add(width)
+    if not {16, 20, 24, 32, 40, 48, 64, 128, 256}.issubset(sizes):
+        raise ValueError("Corpus Workbench icon is missing required Windows sizes")
 
 
 def safe_name(value: str) -> str:
@@ -219,6 +242,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", args.version):
         parser.error("Use four numeric release components")
+    validate_icon(ICON_FILE)
     suffix = "" if args.architecture == "x64" else "-" + args.architecture
     build = (args.build_root or ROOT / "build" / ("release-" + args.version + suffix)).resolve()
     build.mkdir(parents=True, exist_ok=True)
@@ -247,7 +271,8 @@ def main(argv: list[str] | None = None) -> None:
         raise ValueError("Packaged native helper lacks offensive filtering")
     records = inventory(payload)
     manifest = {"format": 1, "product": "CorpusWorkbench", "version": args.version, "runtimeIdentifier": "win-" + args.architecture,
-                "selfContained": True, "runtimeFrameworkVersion": RUNTIME_VERSION, "files": records}
+                "selfContained": True, "runtimeFrameworkVersion": RUNTIME_VERSION, "files": records,
+                "applicationIcon": {"resource": ICON_RESOURCE, "sha256": digest(ICON_FILE)}}
     (payload / "install-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     include = build / "Files.nsh"
     write_file_macros(payload, records, include)
@@ -258,6 +283,7 @@ def main(argv: list[str] | None = None) -> None:
               "installer": str(installer), "include": str(include), "runtimeIdentifier": "win-" + args.architecture,
               "architecture": args.architecture}
     result.update(source_state())
+    result["applicationIcon"] = manifest["applicationIcon"]
     if not args.stage_only:
         if args.nsis is None or not args.nsis.is_file():
             parser.error("Provide --nsis path/to/makensis.exe")

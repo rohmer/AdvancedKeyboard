@@ -4,6 +4,30 @@ namespace CorpusWorkbench;
 
 internal sealed class WorkbenchForm : Form
 {
+    internal const string IconResourceName = "CorpusWorkbench.AppIcon.ico";
+    private readonly Icon applicationIcon = LoadApplicationIcon();
+
+    private static Icon LoadApplicationIcon()
+    {
+        using var stream = typeof(WorkbenchForm).Assembly.GetManifestResourceStream(IconResourceName)
+            ?? throw new InvalidOperationException("The Corpus Workbench application icon is missing.");
+        using var source = new Icon(stream);
+        return (Icon)source.Clone();
+    }
+
+    internal static string IconResourceHash()
+    {
+        using var stream = typeof(WorkbenchForm).Assembly.GetManifestResourceStream(IconResourceName)
+            ?? throw new InvalidOperationException("The Corpus Workbench application icon is missing.");
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing) applicationIcon.Dispose();
+    }
+
     private sealed record ToolPage(Form Form, Func<bool> IsRunning, Action CancelWork);
 
     private readonly TreeView navigation = new()
@@ -37,6 +61,7 @@ internal sealed class WorkbenchForm : Form
         this.settings = settings;
         workspace = LoadWorkspace();
         Text = "ESPOS Corpus Workbench";
+        Icon = applicationIcon;
         ClientSize = new(1360, 900);
         MinimumSize = new(1100, 740);
         StartPosition = FormStartPosition.CenterScreen;

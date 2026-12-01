@@ -216,6 +216,11 @@ def main() -> None:
     report = json.loads(smoke.read_text(encoding="utf-8-sig"))
     if report.get("status") != "passed" or report.get("pointerBits") != (64 if architecture == "x64" else 32):
         raise RuntimeError("The installed " + architecture + " Workbench application smoke did not pass")
+    if document.get("applicationIcon") is not None:
+        icon = report.get("icon", {})
+        if (any(icon.get(key) != document["applicationIcon"].get(key) for key in ("resource", "sha256"))
+                or icon.get("width", 0) <= 0 or icon.get("height", 0) <= 0):
+            raise RuntimeError("The installed Workbench did not load its packaged application icon")
     if production_snapshot() != before:
         raise RuntimeError("Workbench smoke changed production settings or registration")
 

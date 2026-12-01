@@ -95,6 +95,20 @@ class WorkbenchPackagingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             PACKAGE.pe_native(path, "arm64")
 
+    def test_icon_requires_complete_valid_windows_size_frames(self):
+        PACKAGE.validate_icon(PACKAGE.ICON_FILE)
+        original = PACKAGE.ICON_FILE.read_bytes()
+        path = self.root / "icon.ico"
+        for invalid in (b"not an icon", original[:8], original[:-1]):
+            path.write_bytes(invalid)
+            with self.subTest(bytes=len(invalid)), self.assertRaises(ValueError):
+                PACKAGE.validate_icon(path)
+        invalid = bytearray(original)
+        invalid[6] = 15
+        path.write_bytes(invalid)
+        with self.assertRaises(ValueError):
+            PACKAGE.validate_icon(path)
+
     def test_complete_payloads_require_matching_native_runtime_and_helper(self):
         for architecture in ("x64", "x86"):
             payload = self.payload(architecture)
@@ -151,6 +165,9 @@ class WorkbenchPackagingTests(unittest.TestCase):
             self.assertEqual(result["sha256"], PACKAGE.digest(Path(result["installer"])))
             installed = json.loads((Path(result["payload"]) / "install-manifest.json").read_text())
             self.assertEqual(installed["runtimeIdentifier"], "win-" + architecture)
+            self.assertEqual(installed["applicationIcon"], {
+                "resource": "CorpusWorkbench.AppIcon.ico", "sha256": PACKAGE.digest(PACKAGE.ICON_FILE)})
+            self.assertEqual(result["applicationIcon"], installed["applicationIcon"])
 
     @unittest.skipUnless(os.environ.get("ADVKBD_TEST_NSIS") or shutil.which("makensis"), "NSIS is required for native setup compilation")
     def test_real_nsis_compiler_builds_both_architectures_with_matching_os_guards(self):

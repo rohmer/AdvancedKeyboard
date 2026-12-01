@@ -2,6 +2,12 @@
 
 Corpus Workbench brings the corpus and n-gram tools into one Windows application. Use the navigation on the left to switch tools. Running work continues when you switch pages, and closing the application waits for active work to stop and save its progress.
 
+The document-and-trie icon under `Resources/` is embedded in the executable and
+window, and is also used by the Windows setup, uninstaller and Start menu
+shortcut. `Resources/CorpusWorkbench.svg` is the editable source; regenerate its
+PNG and multi-size Windows ICO from the repository root with
+`python tools/CorpusWorkbench/Resources/BuildIcon.py` (CairoSVG and Pillow).
+
 - **Collect corpora** contains the web crawler and Wikipedia XML extractor. The crawler accepts multiple URLs, saves one corpus per site, filters complete sentences, and supports stop and resume. The Wikipedia extractor reads compressed XML dumps.
 - **Build n-grams** contains the trie generator, including language word lists, directory recursion, shared RAM budgets, count/training caches, radix or compatibility formats, scoring choices and batch size profiles.
 - **Test corrections** contains the sentence fuzzer, GBU scorer and threshold regression, and keyboard simulator with its trie viewer.

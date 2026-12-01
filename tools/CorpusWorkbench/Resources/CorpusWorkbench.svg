@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Corpus Workbench</title>
+  <desc>Layered corpus pages with a three-branch n-gram trie, on a navy tile.</desc>
+  <defs>
+    <linearGradient id="tile" x1="24" y1="12" x2="226" y2="248" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#283F68"/>
+      <stop offset="0.58" stop-color="#152745"/>
+      <stop offset="1" stop-color="#0C1930"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="70" y1="42" x2="202" y2="212" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E4EDF8"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="48" y1="58" x2="170" y2="204" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#45E0BC"/>
+      <stop offset="1" stop-color="#18B89D"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#tile)"/>
+  <rect x="13" y="13" width="230" height="230" rx="51" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2"/>
+  <rect x="43" y="66" width="130" height="149" rx="20" fill="#030C1C" fill-opacity="0.35"/>
+  <rect x="43" y="56" width="130" height="149" rx="20" fill="url(#mint)"/>
+  <path d="M86 49h72l52 52v100a18 18 0 0 1-18 18H86a18 18 0 0 1-18-18V67a18 18 0 0 1 18-18Z" fill="#030C1C" fill-opacity="0.3"/>
+  <path d="M86 42h72l52 52v100a18 18 0 0 1-18 18H86a18 18 0 0 1-18-18V60a18 18 0 0 1 18-18Z" fill="url(#paper)"/>
+  <path d="M158 42v34a18 18 0 0 0 18 18h34Z" fill="#BCD1E7"/>
+  <path d="M91 90h42M91 112h85" fill="none" stroke="#49617E" stroke-width="8" stroke-linecap="round"/>
+  <path d="M138 145v20m-39 21v-21h78v21m-39-21v21" fill="none" stroke="#1D947F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="138" cy="143" r="11" fill="#20BA9D"/>
+  <circle cx="99" cy="187" r="10" fill="#20BA9D"/>
+  <circle cx="138" cy="187" r="11" fill="#F4AF43"/>
+  <circle cx="177" cy="187" r="10" fill="#20BA9D"/>
+</svg>

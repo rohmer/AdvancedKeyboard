@@ -21,6 +21,8 @@ internal static class Program
                     ok = true, status = "passed", pointerBits = IntPtr.Size * 8,
                     version = Application.ProductVersion, pages,
                     selfContained = File.Exists(Path.Combine(AppContext.BaseDirectory, "coreclr.dll")),
+                    icon = new { resource = WorkbenchForm.IconResourceName, sha256 = WorkbenchForm.IconResourceHash(),
+                        width = form.Icon?.Width ?? 0, height = form.Icon?.Height ?? 0 },
                 }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
                 return 0;
             }

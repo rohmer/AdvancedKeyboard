@@ -5,6 +5,13 @@ This canonical packaging entry point produces the actual per-user NSIS setup
 release distributions include these shared setup executables. It is a Windows
 WinForms application, not a Linux/macOS GUI package.
 
+The canonical `../Resources/CorpusWorkbench.ico` brands the apphost, application
+window, setup and uninstaller. The launcher shortcut uses the apphost's embedded
+icon. Packaging requires all nine Windows sizes (16 through 256 pixels) and
+records the embedded-resource identity and SHA-256 in the payload/producer
+manifests. The installed smoke test verifies that the window loads that same
+resource. Icon source and regeneration instructions are in the Workbench README.
+
 From a complete AdvancedKeyboard checkout, build the native helper and prepare
 the original six-language OpenNLP assets with `tools/CorpusCrawler/setup-opennlp.ps1`.
 The latter downloads versioned Maven artifacts and verifies their published

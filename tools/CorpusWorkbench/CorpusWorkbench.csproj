@@ -5,7 +5,11 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <ApplicationIcon>Resources/CorpusWorkbench.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources/CorpusWorkbench.ico" LogicalName="CorpusWorkbench.AppIcon.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../CorpusCrawler/CorpusCrawler.csproj" />
     <ProjectReference Include="../WikipediaCorpus/WikipediaCorpus.csproj" />

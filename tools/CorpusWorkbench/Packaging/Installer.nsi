@@ -26,6 +26,11 @@ Unicode true
 !endif
 !include "${FILES_INCLUDE}"
 
+; The same canonical asset brands the EXE, window, setup and uninstaller.
+; Resolve relative to this script, never the caller's working directory.
+!define MUI_ICON "${__FILEDIR__}\..\Resources\CorpusWorkbench.ico"
+!define MUI_UNICON "${__FILEDIR__}\..\Resources\CorpusWorkbench.ico"
+
 Name "Corpus Workbench ${RELEASE_VERSION}"
 OutFile "${OUTPUT_FILE}"
 InstallDir "$LOCALAPPDATA\Programs\CorpusWorkbench"
