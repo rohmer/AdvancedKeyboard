@@ -33,8 +33,8 @@ def digest(path: Path) -> str:
 
 def manifest_files(payload: Path) -> tuple[dict, list[dict]]:
     document = json.loads((payload / "install-manifest.json").read_text(encoding="utf-8-sig"))
-    if document.get("format") != 1 or document.get("product") != "CorpusWorkbench" or document.get("runtimeIdentifier") != "win-x64" or document.get("selfContained") is not True:
-        raise ValueError("Not a self-contained win-x64 Corpus Workbench payload")
+    if document.get("format") != 1 or document.get("product") != "CorpusWorkbench" or document.get("runtimeIdentifier") not in ("win-x64", "win-x86") or document.get("selfContained") is not True:
+        raise ValueError("Not a self-contained Windows x64/x86 Corpus Workbench payload")
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:\.\d+)?", document.get("version", "")):
         raise ValueError("Invalid payload release version")
     records = document.get("files")
@@ -67,9 +67,9 @@ def known_folder(csidl: int) -> Path:
 
 def production_snapshot() -> dict:
     import winreg
-    def registry(path: str):
+    def registry(path: str, view: int):
         try:
-            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY)
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_READ | view)
         except FileNotFoundError:
             return None
         with key:
@@ -88,7 +88,7 @@ def production_snapshot() -> dict:
                     name = winreg.EnumKey(key, index)
                 except OSError:
                     break
-                children[name] = registry(path + "\\" + name)
+                children[name] = registry(path + "\\" + name, view)
                 index += 1
             return {"values": values, "children": children}
     programs = known_folder(2)
@@ -101,8 +101,10 @@ def production_snapshot() -> dict:
     if shortcuts.is_dir():
         paths.extend(path for path in shortcuts.rglob("*") if path.is_file())
     return {
-        "registration": registry(r"Software\ESP-OS\CorpusWorkbench"),
-        "uninstall": registry(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\CorpusWorkbench"),
+        "registration": {name: registry(r"Software\ESP-OS\CorpusWorkbench", view)
+                         for name, view in (("32", winreg.KEY_WOW64_32KEY), ("64", winreg.KEY_WOW64_64KEY))},
+        "uninstall": {name: registry(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\CorpusWorkbench", view)
+                      for name, view in (("32", winreg.KEY_WOW64_32KEY), ("64", winreg.KEY_WOW64_64KEY))},
         "files": {str(path): digest(path) if path.is_file() else None for path in paths},
         "shortcutDirectory": shortcuts.exists(),
         "installationDirectory": {"path": str(installation), "exists": installation.exists(),
@@ -157,6 +159,9 @@ def installed_files(prefix: Path, records: list[dict], payload: Path) -> None:
     mode.read_string(mode_bytes.decode("utf-16" if mode_bytes.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"))
     if mode.get("Installer", "Product") != "CorpusWorkbench" or mode.get("Installer", "Isolated") != "1":
         raise ValueError("Installer did not preserve isolated mode")
+    document = json.loads((payload / "install-manifest.json").read_text(encoding="utf-8-sig"))
+    if mode.get("Installer", "RuntimeIdentifier") != document["runtimeIdentifier"]:
+        raise ValueError("Installed architecture marker differs from its payload")
 
 
 def main() -> None:
@@ -170,7 +175,8 @@ def main() -> None:
     installer = args.installer.resolve(strict=True)
     payload = args.payload.resolve(strict=True)
     document, records = manifest_files(payload)
-    expected = f"CorpusWorkbench-{document['version']}-windows-x64-setup.exe"
+    architecture = document["runtimeIdentifier"].removeprefix("win-")
+    expected = f"CorpusWorkbench-{document['version']}-windows-{architecture}-setup.exe"
     if installer.name != expected:
         parser.error("The installer filename does not match its payload version")
     output = (args.output or ROOT / "build/installer-tests" / ("run-" + uuid.uuid4().hex)).resolve()
@@ -204,12 +210,12 @@ def main() -> None:
     smoke = output / "application-smoke.json"
     clean_environment = dict(environment)
     clean_environment["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32") + os.pathsep + os.environ["SystemRoot"]
-    for name in ("UICREATOR_MODELGEN", "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_STARTUP_HOOKS", "DOTNET_ADDITIONAL_DEPS", "DOTNET_SHARED_STORE"):
+    for name in ("UICREATOR_MODELGEN", "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_ROOT_X86", "DOTNET_STARTUP_HOOKS", "DOTNET_ADDITIONAL_DEPS", "DOTNET_SHARED_STORE"):
         clean_environment.pop(name, None)
     run([str(prefix / "CorpusWorkbench.exe"), "--smoke-test", str(smoke)], clean_environment)
     report = json.loads(smoke.read_text(encoding="utf-8-sig"))
-    if report.get("status") != "passed" or report.get("pointerBits") != 64:
-        raise RuntimeError("The installed 64-bit Workbench application smoke did not pass")
+    if report.get("status") != "passed" or report.get("pointerBits") != (64 if architecture == "x64" else 32):
+        raise RuntimeError("The installed " + architecture + " Workbench application smoke did not pass")
     if production_snapshot() != before:
         raise RuntimeError("Workbench smoke changed production settings or registration")
 
@@ -257,7 +263,7 @@ def main() -> None:
         raise RuntimeError("Uninstall left packaged files or changed unknown user files")
     if production_snapshot() != before:
         raise RuntimeError("Isolated upgrade/uninstall changed production registration or preferences")
-    summary = {"status": "passed", "version": document["version"], "installer": installer.name,
+    summary = {"status": "passed", "version": document["version"], "runtimeIdentifier": document["runtimeIdentifier"], "installer": installer.name,
                "sha256": digest(installer), "payloadFiles": len(records), "unknownFilesPreserved": True,
                "productionStateUnchanged": True, "applicationSmoke": smoke.name}
     summary["nativeRadixFilteringSmoke"] = True

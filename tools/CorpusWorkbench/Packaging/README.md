@@ -1,27 +1,38 @@
 # Windows Corpus Workbench installer
 
 This canonical packaging entry point produces the actual per-user NSIS setup
-`CorpusWorkbench-<version>-windows-x64-setup.exe`. Both ESP-OS and LVGL UI Creator
-release distributions include the same setup executable. It is a Windows x64
+`CorpusWorkbench-<version>-windows-<x64|x86>-setup.exe`. Both ESP-OS and LVGL UI Creator
+release distributions include these shared setup executables. It is a Windows
 WinForms application, not a Linux/macOS GUI package.
 
 From a complete AdvancedKeyboard checkout, build the native helper and prepare
 the original six-language OpenNLP assets with `tools/CorpusCrawler/setup-opennlp.ps1`.
 The latter downloads versioned Maven artifacts and verifies their published
-checksums. Supply a verified native runtime folder containing the x64
+checksums. Supply a verified native runtime folder containing the selected architecture's
 `UICreatorModelGen.exe` and matching `msvcp140.dll`, `vcruntime140.dll` and
-`vcruntime140_1.dll` (the normal Creator runtime contains these files).
+`vcruntime140_1.dll` (x64 only; the normal Creator runtime contains these files).
 
 ```powershell
-python tools/CorpusWorkbench/Packaging/build_installer.py --version 0.9.6.2 `
+python tools/CorpusWorkbench/Packaging/build_installer.py --version 0.9.6.2 --architecture x64 `
   --native-runtime C:\verified-native-runtime --nsis C:\NSIS\makensis.exe
+
+python tools/CorpusWorkbench/Packaging/build_installer.py --version 0.9.6.2 --architecture x86 `
+  --native-runtime C:\verified-x86-runtime --nsis C:\NSIS\makensis.exe
 ```
 
-The build uses a self-contained .NET 8.0.34 `win-x64` publish. A .NET SDK is only
+`--architecture` defaults to `x64`; the x86 setup supports 32-bit Windows and also
+runs on 64-bit Windows. Every native apphost, helper and bundled runtime DLL is
+validated against the selected architecture before NSIS runs. A 32-bit NSIS stub
+is used for either payload. The x64 setup rejects 32-bit Windows before changes.
+
+The build uses a self-contained .NET 8.0.34 `win-x64` or `win-x86` publish. A .NET SDK is only
 needed on the build host. Cached official runtime packs can be used offline;
 otherwise .NET restore downloads its versioned official packages. Publish build
 intermediates are isolated under `build/release-<version>/dotnet` so packaging
-does not replace normal developer outputs. `--skip-publish --publish-directory`
+does not replace normal developer outputs. The x86 default root is
+`build/release-<version>-x86`; `--build-root` explicitly selects a separate root
+for either architecture. Output is `<build-root>/packages/CorpusWorkbench-<version>-windows-<arch>-setup.exe`.
+`--skip-publish --publish-directory`
 accepts an already prepared self-contained publish with the release properties.
 `--stage-only` verifies/stages the payload without running NSIS.
 
@@ -42,7 +53,8 @@ it uses an isolated Workbench store and disposes pages without their
 settings-saving FormClosing handlers.
 
 The `.sha256` and producer manifest beside the setup are build/release evidence.
-The producer manifest records `sourceRevision` and `sourceDirty` when built from
+The producer manifest records `architecture`, `runtimeIdentifier` (`win-x64` or
+`win-x86`), `sourceRevision` and `sourceDirty` when built from
 a Git checkout; release builds should identify their final clean revision.
 Installer-only distribution collectors copy the setup executable, not these
 sidecars or the publish/build directories.
@@ -50,7 +62,8 @@ sidecars or the publish/build directories.
 ## Bundling from another setup
 
 The ESP-OS and LVGL UI Creator setups can bundle this executable and invoke it
-with `/S`. It installs or upgrades the shared per-user Workbench at
+with `/S`. Bundle the child matching the parent's selected architecture; combined
+parent setups must select the corresponding child at runtime. It installs or upgrades the shared per-user Workbench at
 `%LOCALAPPDATA%\Programs\CorpusWorkbench`. Wait for the process and require exit
 code zero before reporting that the parent setup succeeded. A child failure must
 fail the parent installation; do not silently skip Workbench. Parent uninstall

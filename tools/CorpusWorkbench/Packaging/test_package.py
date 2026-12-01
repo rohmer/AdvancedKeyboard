@@ -1,9 +1,13 @@
 from pathlib import Path
 import importlib.util
 import json
+import os
+import shutil
 import struct
+import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location("workbench_package", Path(__file__).with_name("build_installer.py"))
 PACKAGE = importlib.util.module_from_spec(SPEC)
@@ -17,6 +21,37 @@ class WorkbenchPackagingTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(dir=base)
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+
+    def payload(self, architecture):
+        payload = self.root / architecture
+        native = ("CorpusWorkbench.exe", "KeyboardSimulator.exe", "UICreatorModelGen.exe", "coreclr.dll",
+                  "clrjit.dll", "hostfxr.dll", "hostpolicy.dll", *PACKAGE.CRT_BY_ARCH[architecture])
+        names = [f"{name}.dll" for name in PACKAGE.ASSEMBLIES] + list(native) + [
+            "System.Windows.Forms.dll", "common-misspellings.jsonl", "PinyinData.LICENSE.txt",
+            "OpenNlp/SentenceWorker.java", "Keyboards/en-US-qwerty.json"]
+        for name in names:
+            path = payload / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(self.image(architecture) if name in native else b"fixture")
+        (payload / "CorpusWorkbench.runtimeconfig.json").write_text(json.dumps({
+            "runtimeOptions": {"includedFrameworks": [{"name": "Microsoft.WindowsDesktop.App", "version": "8.0.34"}]}
+        }), encoding="utf-8")
+        offensive = payload / "language-models/offensive"
+        offensive.mkdir(parents=True)
+        (offensive / "en.txt").write_bytes(b"fixture\n")
+        (offensive / "manifest.json").write_text(json.dumps({"languages": [
+            {"file": "en.txt", "sha256": PACKAGE.digest(offensive / "en.txt")}
+        ]}), encoding="utf-8")
+        return payload
+
+    @staticmethod
+    def image(architecture):
+        data = bytearray(128)
+        data[:2] = b"MZ"
+        struct.pack_into("<I", data, 0x3c, 64)
+        data[64:68] = b"PE\0\0"
+        struct.pack_into("<H", data, 68, 0x8664 if architecture == "x64" else 0x14c)
+        return data
 
     def test_inventory_and_uninstall_only_name_owned_files(self):
         payload = self.root / "payload"
@@ -47,38 +82,96 @@ class WorkbenchPackagingTests(unittest.TestCase):
                     PACKAGE.safe_name(name)
 
     def test_native_architecture_check_rejects_wrong_or_truncated_inputs(self):
-        data = bytearray(128)
-        data[:2] = b"MZ"
-        struct.pack_into("<I", data, 0x3c, 64)
-        data[64:68] = b"PE\0\0"
-        struct.pack_into("<H", data, 68, 0x8664)
         path = self.root / "native.exe"
-        path.write_bytes(data)
-        PACKAGE.pe_x64(path)
-        for value in (b"not executable", data[:65], bytes(data[:68]) + b"L\x01" + bytes(data[70:])):
-            path.write_bytes(value)
-            with self.assertRaises(ValueError):
-                PACKAGE.pe_x64(path)
+        for architecture in ("x64", "x86"):
+            data = self.image(architecture)
+            path.write_bytes(data)
+            PACKAGE.pe_native(path, architecture)
+            other = "x86" if architecture == "x64" else "x64"
+            for value in (b"not executable", data[:65], self.image(other)):
+                path.write_bytes(value)
+                with self.subTest(architecture=architecture), self.assertRaises(ValueError):
+                    PACKAGE.pe_native(path, architecture)
+        with self.assertRaises(ValueError):
+            PACKAGE.pe_native(path, "arm64")
+
+    def test_complete_payloads_require_matching_native_runtime_and_helper(self):
+        for architecture in ("x64", "x86"):
+            payload = self.payload(architecture)
+            PACKAGE.validate_payload(payload, architecture)
+            for name in ("KeyboardSimulator.exe", "UICreatorModelGen.exe", "coreclr.dll", "clrjit.dll", "hostfxr.dll", *PACKAGE.CRT_BY_ARCH[architecture]):
+                original = (payload / name).read_bytes()
+                (payload / name).write_bytes(self.image("x86" if architecture == "x64" else "x64"))
+                with self.subTest(architecture=architecture, name=name), self.assertRaisesRegex(ValueError, "Expected native"):
+                    PACKAGE.validate_payload(payload, architecture)
+                (payload / name).write_bytes(original)
+            self.assertEqual((payload / "vcruntime140_1.dll").exists(), architecture == "x64")
 
     def test_private_java_setting_and_framework_dependent_publish_are_rejected(self):
-        required = [f"{name}.dll" for name in PACKAGE.ASSEMBLIES] + list(PACKAGE.CRT) + [
-            "CorpusWorkbench.exe", "coreclr.dll", "hostfxr.dll", "hostpolicy.dll", "System.Windows.Forms.dll",
-            "UICreatorModelGen.exe", "common-misspellings.jsonl", "PinyinData.LICENSE.txt",
-            "OpenNlp/SentenceWorker.java", "Keyboards/en-US-qwerty.json"]
-        for name in required:
-            path = self.root / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.touch()
-        private = self.root / "OpenNlp/java-home.txt"
+        payload = self.payload("x86")
+        private = payload / "OpenNlp/java-home.txt"
         private.write_text("C:/private-developer-jdk", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "java-home"):
-            PACKAGE.validate_payload(self.root)
+            PACKAGE.validate_payload(payload, "x86")
         private.unlink()
-        (self.root / "CorpusWorkbench.runtimeconfig.json").write_text(json.dumps({
+        (payload / "CorpusWorkbench.runtimeconfig.json").write_text(json.dumps({
             "runtimeOptions": {"framework": {"name": "Microsoft.WindowsDesktop.App", "version": "8.0.34"}}
         }), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "self-contained"):
-            PACKAGE.validate_payload(self.root)
+            PACKAGE.validate_payload(payload, "x86")
+
+    def test_architecture_drives_publish_nsis_filename_and_producer_manifest(self):
+        for architecture in ("x64", "x86"):
+            payload = self.payload(architecture)
+            native = self.root / (architecture + "-native")
+            native.mkdir()
+            for name in ("UICreatorModelGen.exe", *PACKAGE.CRT_BY_ARCH[architecture]):
+                (native / name).write_bytes(self.image(architecture))
+            nsis = self.root / "makensis.exe"
+            nsis.touch()
+            build = self.root / (architecture + "-build")
+            calls = []
+            def run(command, **kwargs):
+                calls.append(command)
+                if command[0] == str(nsis):
+                    output = next(item.removeprefix("/DOUTPUT_FILE=") for item in command if item.startswith("/DOUTPUT_FILE="))
+                    Path(output).write_bytes(self.image("x86"))
+                return mock.Mock(stdout='{"offensiveFiltering":true}')
+            with mock.patch.object(PACKAGE.subprocess, "run", side_effect=run), mock.patch.object(PACKAGE, "copy_tree"), \
+                    mock.patch.object(PACKAGE, "add_notices"), mock.patch.object(PACKAGE, "source_state", return_value={"sourceRevision": "a" * 40, "sourceDirty": False}), \
+                    mock.patch("builtins.print"):
+                PACKAGE.main(["--version", "0.9.6.2", "--architecture", architecture, "--native-runtime", str(native),
+                              "--nsis", str(nsis), "--build-root", str(build), "--publish-directory", str(payload)])
+            publish = next(command for command in calls if command[0] == "dotnet")
+            self.assertEqual(publish[publish.index("-r") + 1], "win-" + architecture)
+            self.assertIn("/DTARGET_ARCH=" + architecture, next(command for command in calls if command[0] == str(nsis)))
+            result = json.loads((build / "package-result.json").read_text())
+            self.assertEqual(result["file"], f"CorpusWorkbench-0.9.6.2-windows-{architecture}-setup.exe")
+            self.assertEqual(result["runtimeIdentifier"], "win-" + architecture)
+            self.assertEqual(result["sha256"], PACKAGE.digest(Path(result["installer"])))
+            installed = json.loads((Path(result["payload"]) / "install-manifest.json").read_text())
+            self.assertEqual(installed["runtimeIdentifier"], "win-" + architecture)
+
+    @unittest.skipUnless(os.environ.get("ADVKBD_TEST_NSIS") or shutil.which("makensis"), "NSIS is required for native setup compilation")
+    def test_real_nsis_compiler_builds_both_architectures_with_matching_os_guards(self):
+        compiler = os.environ.get("ADVKBD_TEST_NSIS") or shutil.which("makensis")
+        for architecture in ("x64", "x86"):
+            payload = self.payload(architecture)
+            (payload / "LICENSE.txt").write_text("Test fixture license", encoding="utf-8")
+            records = PACKAGE.inventory(payload)
+            (payload / "install-manifest.json").write_text("{}")
+            include = self.root / (architecture + ".nsh")
+            PACKAGE.write_file_macros(payload, records, include)
+            command = [compiler, "/V2", "/DRELEASE_VERSION=0.9.6.2", "/DTARGET_ARCH=" + architecture,
+                       "/DPAYLOAD_ROOT=" + str(payload), "/DFILES_INCLUDE=" + str(include),
+                       "/DOUTPUT_FILE=" + str(self.root / (architecture + ".exe")), str(PACKAGE.HERE / "Installer.nsi")]
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            PACKAGE.pe_native(self.root / (architecture + ".exe"), "x86")
+            processed = subprocess.run(command[:1] + ["/PPO"] + command[1:], check=True, capture_output=True, text=True).stdout
+            self.assertEqual("Corpus Workbench requires 64-bit Windows." in processed, architecture == "x64")
+            self.assertIn("SetRegView " + ("64" if architecture == "x64" else "32"), processed)
+            self.assertIn('"RuntimeIdentifier" "win-' + architecture + '"', processed)
 
 
 if __name__ == "__main__":

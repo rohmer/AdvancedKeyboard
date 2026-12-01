@@ -4,6 +4,14 @@ Unicode true
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !include "x64.nsh"
+!ifndef TARGET_ARCH
+!define TARGET_ARCH "x64"
+!endif
+!if "${TARGET_ARCH}" != "x64"
+!if "${TARGET_ARCH}" != "x86"
+!error "TARGET_ARCH must be x64 or x86"
+!endif
+!endif
 !ifndef RELEASE_VERSION
 !error "Define RELEASE_VERSION"
 !endif
@@ -28,7 +36,7 @@ ShowInstDetails show
 ShowUninstDetails show
 VIProductVersion "${RELEASE_VERSION}"
 VIAddVersionKey "ProductName" "Corpus Workbench"
-VIAddVersionKey "FileDescription" "Corpus Workbench Windows x64 installer"
+VIAddVersionKey "FileDescription" "Corpus Workbench Windows ${TARGET_ARCH} installer"
 VIAddVersionKey "FileVersion" "${RELEASE_VERSION}"
 VIAddVersionKey "ProductVersion" "${RELEASE_VERSION}"
 VIAddVersionKey "LegalCopyright" "Corpus Workbench contributors"
@@ -47,12 +55,16 @@ Var OldIsolated
 
 Function .onInit
     SetShellVarContext current
+!if "${TARGET_ARCH}" == "x64"
     SetRegView 64
     ${IfNot} ${RunningX64}
         MessageBox MB_ICONSTOP "Corpus Workbench requires 64-bit Windows." /SD IDOK
         SetErrorLevel 2
         Abort
     ${EndIf}
+!else
+    SetRegView 32
+!endif
     StrCpy $Isolated "0"
     ${GetParameters} $0
     ClearErrors
@@ -131,6 +143,8 @@ install_files:
     SetOutPath "$INSTDIR"
     WriteINIStr "$INSTDIR\install-mode.ini" "Installer" "Product" "CorpusWorkbench"
     WriteINIStr "$INSTDIR\install-mode.ini" "Installer" "Version" "${RELEASE_VERSION}"
+    WriteINIStr "$INSTDIR\install-mode.ini" "Installer" "Architecture" "${TARGET_ARCH}"
+    WriteINIStr "$INSTDIR\install-mode.ini" "Installer" "RuntimeIdentifier" "win-${TARGET_ARCH}"
     WriteINIStr "$INSTDIR\install-mode.ini" "Installer" "Isolated" "$Isolated"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     IfErrors install_failed
@@ -161,7 +175,11 @@ SectionEnd
 
 Function un.onInit
     SetShellVarContext current
+!if "${TARGET_ARCH}" == "x64"
     SetRegView 64
+!else
+    SetRegView 32
+!endif
     ReadINIStr $0 "$INSTDIR\install-mode.ini" "Installer" "Product"
     StrCmp $0 "CorpusWorkbench" 0 invalid_ownership
     ReadINIStr $Isolated "$INSTDIR\install-mode.ini" "Installer" "Isolated"
