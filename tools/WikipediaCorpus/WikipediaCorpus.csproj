@@ -17,7 +17,7 @@
     <None Include="../CorpusCrawler/OpenNlp/dependencies/*.jar" Link="OpenNlp/dependencies/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../CorpusCrawler/OpenNlp/java-home.txt" Link="OpenNlp/java-home.txt"
-          Condition="Exists('../CorpusCrawler/OpenNlp/java-home.txt')"
+          Condition="Exists('../CorpusCrawler/OpenNlp/java-home.txt') and '$(CorpusWorkbenchRelease)' != 'true'"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

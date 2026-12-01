@@ -13,7 +13,9 @@
     <PackageReference Include="SearchPioneer.Lingua" Version="2.0.0" />
   </ItemGroup>
   <ItemGroup>
-    <None Update="OpenNlp/SentenceWorker.java;OpenNlp/dependencies/*.jar;OpenNlp/java-home.txt"
+    <None Update="OpenNlp/SentenceWorker.java;OpenNlp/dependencies/*.jar"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="OpenNlp/java-home.txt" Condition="'$(CorpusWorkbenchRelease)' != 'true'"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

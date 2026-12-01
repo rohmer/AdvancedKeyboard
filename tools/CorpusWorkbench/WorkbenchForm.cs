@@ -119,6 +119,18 @@ internal sealed class WorkbenchForm : Form
         }
     }
 
+    // Packaging smoke checks construct all actual tool pages without showing a
+    // top-level window, starting jobs, loading corpus files or closing forms.
+    // Dispose-only is intentional: child FormClosing handlers save user settings.
+    internal IReadOnlyDictionary<string, string> SmokePages()
+    {
+        monitor.Stop();
+        foreach (string key in new[] { "web", "wikipedia", "generator", "fuzzer", "tester", "keyboard" })
+            ShowTool(key);
+        monitor.Stop();
+        return pages.ToDictionary(item => item.Key, item => item.Value.Form.GetType().FullName ?? item.Key);
+    }
+
     private void ShowTool(string key)
     {
         if (selected == key) return;
