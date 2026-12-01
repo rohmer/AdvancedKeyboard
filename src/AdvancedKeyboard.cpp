@@ -172,6 +172,7 @@ void Reveal(Visibility& view, lv_obj_t* field)
         if (!view.root) return;
     }
 }
+struct SpellField;
 struct State {
     uint64_t instance = 0;
     lv_obj_t* root = nullptr;
@@ -179,6 +180,7 @@ struct State {
     lv_timer_t* focus_timer = nullptr;
     Visibility* visibility = nullptr;
     std::vector<lv_obj_t*> fields;
+    std::vector<SpellField*> spelling;
     bool hide_on_defocus = false;
     bool dismissed = false;
     bool target_focused = false;
@@ -186,7 +188,8 @@ struct State {
     lv_advanced_keyboard_predictor_t* predictor = nullptr;
     lv_advanced_keyboard_predictor_t* owned_predictor = nullptr;
     bool autocorrect = true;
-    double autocorrect_threshold = 0.3;
+    bool spellcheck = false;
+    double autocorrect_threshold = 0.9;
     lv_color_t background = lv_color_white();
     lv_color_t foreground = lv_color_black();
     int32_t radius = 6;
@@ -199,6 +202,9 @@ struct State {
 };
 uint64_t next_state = 0;
 void FieldEvent(lv_event_t* event);
+void ClearSpelling(State& state, lv_obj_t* field = nullptr);
+void AttachSpelling(State& state, lv_obj_t* field);
+void InvalidateSpelling(State& state);
 void RestoreView(State& state)
 {
     auto* view = state.visibility;
@@ -211,6 +217,7 @@ void Destroy(lv_event_t* event)
     if (state->visibility && state->visibility->anchor == state->root) state->visibility->anchor = nullptr;
     RestoreView(*state);
     if (state->focus_timer) lv_timer_delete(state->focus_timer);
+    ClearSpelling(*state);
     for (auto* field : state->fields)
         lv_obj_remove_event_cb_with_user_data(field, FieldEvent, state);
 #if LVSERIAL_USE_ADVANCED_KEYBOARD_PREDICTION
@@ -231,6 +238,238 @@ bool Alive(lv_obj_t* root, uint64_t instance)
 {
     auto* current = InTree(root) ? Data(root) : nullptr;
     return current && current->instance == instance;
+}
+
+// A small bit per character caches dictionary results without retaining text or
+// model copies. Longer documents remain fully checked: visible words beyond the
+// fixed cache are queried on demand. All storage disappears when disabled.
+struct SpellField {
+    struct Segment { int32_t left, right, y; };
+    State* owner = nullptr;
+    lv_obj_t* field = nullptr;
+    lv_obj_t* label = nullptr;
+    std::array<uint8_t, 512> misspelled{};
+    uint32_t characters = 0;
+    bool dirty = true;
+    bool geometry_valid = false, geometry_overflow = false;
+    lv_area_t geometry_label{}, geometry_viewport{};
+    const lv_font_t* geometry_font = nullptr;
+    int32_t geometry_letter_space = 0, geometry_line_space = 0;
+    lv_text_align_t geometry_align = LV_TEXT_ALIGN_AUTO;
+    lv_base_dir_t geometry_direction = LV_BASE_DIR_AUTO;
+    lv_text_leading_trim_t geometry_trim = LV_TEXT_LEADING_TRIM_NONE;
+    std::vector<Segment> geometry;
+};
+constexpr uint32_t spell_cache_characters = 512 * 8;
+bool SpellWord(State& state, std::string_view word)
+{
+#if LVSERIAL_USE_ADVANCED_KEYBOARD_PREDICTION
+    if (!state.predictor || word.empty()) return false;
+    // Digits are deliberate input rather than dictionary spelling mistakes.
+    if (std::all_of(word.begin(), word.end(), [](unsigned char value) { return value >= '0' && value <= '9'; })) return false;
+    std::array<char, LV_ADVANCED_KEYBOARD_SUGGESTION_BYTES + 1> storage{};
+    std::string_view folded;
+    const auto* language = espos::keyboard::keyboard_language(espos::keyboard::view::typing_view_keyboard(state.root));
+    if (!espos::keyboard::prediction::PrepareKeyboardQuery(word, storage.data(), storage.size(), folded, language, true)) return false;
+    return !folded.empty() && !lv_advanced_keyboard_predictor_contains_folded(state.predictor, folded.data(), folded.size());
+#else
+    (void)state; (void)word; return false;
+#endif
+}
+void RebuildSpelling(SpellField& field)
+{
+    field.misspelled.fill(0);
+    const std::string_view text = lv_textarea_get_text(field.field);
+    std::size_t byte = 0; uint32_t character = 0;
+    espos::keyboard::detail::WordSpan word;
+    const bool han = !std::strcmp(lv_advanced_keyboard_get_language(field.owner->root), "zh-CN");
+    while (espos::keyboard::detail::next_word(text, byte, character, word, han)) {
+        if (word.first >= spell_cache_characters) continue;
+        if (!SpellWord(*field.owner, text.substr(word.start, word.end - word.start))) continue;
+        for (auto index = word.first; index < (std::min)(word.last, spell_cache_characters); ++index)
+            field.misspelled[index / 8] |= uint8_t(1u << (index % 8));
+    }
+    field.characters = character;
+    field.dirty = false;
+    field.geometry_valid = false;
+}
+void Squiggle(lv_layer_t* layer, lv_obj_t* owner, const lv_area_t& clip, int32_t left, int32_t right, int32_t baseline)
+{
+    if (right < clip.x1 || left > clip.x2 || baseline + 1 < clip.y1 || baseline - 1 > clip.y2) return;
+    left = (std::max)(left, clip.x1); right = (std::min)(right, clip.x2);
+    lv_draw_line_dsc_t line; lv_draw_line_dsc_init(&line);
+    line.base.obj = owner; line.base.part = LV_PART_MAIN;
+    line.color = lv_color_hex(0xe53935); line.width = 1; line.opa = LV_OPA_COVER;
+    // Absolute phase keeps adjacent glyph segments joined and scrolls with text.
+    for (auto x = left; x < right;) {
+        const auto next = (std::min)(right, x + 2);
+        const auto y1 = baseline + ((x / 2) % 2 ? 1 : -1);
+        const auto y2 = baseline + ((next / 2) % 2 ? 1 : -1);
+        line.p1 = {lv_value_precise_t(x), lv_value_precise_t(y1)};
+        line.p2 = {lv_value_precise_t(next), lv_value_precise_t(y2)};
+        lv_draw_line(layer, &line); x = next;
+    }
+}
+void SpellDraw(lv_event_t* event)
+{
+    auto& field = *static_cast<SpellField*>(lv_event_get_user_data(event));
+    auto& state = *field.owner;
+    if (lv_event_get_code(event) == LV_EVENT_DELETE) { field.label = nullptr; return; }
+    if (!state.spellcheck || !state.predictor || !field.field || !field.label ||
+        lv_textarea_get_password_mode(field.field) ||
+        lv_advanced_keyboard_get_textarea_input_mode(field.field) == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC) return;
+    if (field.dirty) RebuildSpelling(field);
+    if (!field.characters) return;
+    auto* layer = lv_event_get_layer(event);
+    if (!layer) return;
+    lv_area_t viewport{}, label{}; lv_obj_get_content_coords(field.field, &viewport); lv_obj_get_content_coords(field.label, &label);
+    for (auto* parent = lv_obj_get_parent(field.field); parent; parent = lv_obj_get_parent(parent)) if (!lv_obj_is_overflow_visible(parent)) {
+        lv_area_t bounds{}; lv_obj_get_content_coords(parent, &bounds);
+        viewport.x1 = (std::max)(viewport.x1, bounds.x1); viewport.y1 = (std::max)(viewport.y1, bounds.y1);
+        viewport.x2 = (std::min)(viewport.x2, bounds.x2); viewport.y2 = (std::min)(viewport.y2, bounds.y2);
+    }
+    auto* display = lv_obj_get_display(field.field);
+    viewport.x1 = (std::max)(viewport.x1, int32_t{0}); viewport.y1 = (std::max)(viewport.y1, int32_t{0});
+    viewport.x2 = (std::min)(viewport.x2, lv_display_get_horizontal_resolution(display) - 1);
+    viewport.y2 = (std::min)(viewport.y2, lv_display_get_vertical_resolution(display) - 1);
+    auto clip = viewport;
+    clip.x1 = (std::max)(clip.x1, layer->_clip_area.x1); clip.y1 = (std::max)(clip.y1, layer->_clip_area.y1);
+    clip.x2 = (std::min)(clip.x2, layer->_clip_area.x2); clip.y2 = (std::min)(clip.y2, layer->_clip_area.y2);
+    if (clip.x1 > clip.x2 || clip.y1 > clip.y2) return;
+    const auto* font = lv_obj_get_style_text_font(field.label, LV_PART_MAIN);
+    const auto height = lv_font_get_line_height(font);
+    const auto letter_space = lv_obj_get_style_text_letter_space(field.label, LV_PART_MAIN);
+    const auto line_space = lv_obj_get_style_text_line_space(field.label, LV_PART_MAIN);
+    const auto align = lv_obj_get_style_text_align(field.label, LV_PART_MAIN);
+    const auto direction = lv_obj_get_style_base_dir(field.label, LV_PART_MAIN);
+    const auto trim = lv_obj_get_style_text_leading_trim(field.label, LV_PART_MAIN);
+    const auto same_area = [](const lv_area_t& first, const lv_area_t& second) {
+        return first.x1 == second.x1 && first.y1 == second.y1 && first.x2 == second.x2 && first.y2 == second.y2;
+    };
+    if (field.geometry_valid && same_area(field.geometry_label, label) && same_area(field.geometry_viewport, viewport) &&
+        field.geometry_font == font && field.geometry_letter_space == letter_space && field.geometry_line_space == line_space &&
+        field.geometry_align == align && field.geometry_direction == direction && field.geometry_trim == trim) {
+        for (const auto& run : field.geometry) Squiggle(layer, field.label, clip, run.left, run.right, run.y);
+        return;
+    }
+    field.geometry.clear(); field.geometry_overflow = false;
+    const auto render_run = [&](int32_t left, int32_t right, int32_t y) {
+        // The common small-field case is cached across cursor blink/redraws.
+        // Bounding the optional geometry cache never suppresses visible errors.
+        if (field.geometry.size() < 256 && !field.geometry_overflow) {
+            try { field.geometry.push_back({left, right, y}); }
+            catch (...) { field.geometry_overflow = true; }
+        }
+        else field.geometry_overflow = true;
+        Squiggle(layer, field.label, clip, left, right, y);
+    };
+    // Find logical bounds of the visible edge lines. Expanding both bounds to
+    // the entire line also handles mixed bidirectional lines whose visual edge
+    // letters are logically in the middle of the source string.
+    const auto letter_on = [&](int32_t x, int32_t y) {
+        lv_point_t point{x - label.x1, y - label.y1};
+        return (std::min)(field.characters, lv_label_get_letter_on(field.label, &point, true));
+    };
+    uint32_t first = (std::min)(letter_on(label.x1, viewport.y1), letter_on(label.x2, viewport.y1));
+    uint32_t last = (std::max)(letter_on(label.x1, viewport.y2), letter_on(label.x2, viewport.y2));
+    lv_point_t edge{}; lv_label_get_letter_pos(field.label, first, &edge);
+    while (first) {
+        lv_point_t previous{}; lv_label_get_letter_pos(field.label, first - 1, &previous);
+        if (previous.y != edge.y) break;
+        --first;
+    }
+    lv_label_get_letter_pos(field.label, last, &edge);
+    while (last < field.characters) {
+        lv_point_t next{}; lv_label_get_letter_pos(field.label, last + 1, &next);
+        if (next.y != edge.y) break;
+        ++last;
+    }
+    last = (std::min)(field.characters, last + 1);
+    const std::string_view text = lv_textarea_get_text(field.field);
+    std::size_t byte = 0; uint32_t character = 0;
+    espos::keyboard::detail::WordSpan word;
+    const bool han = !std::strcmp(lv_advanced_keyboard_get_language(state.root), "zh-CN");
+    while (espos::keyboard::detail::next_word(text, byte, character, word, han)) {
+        if (word.last <= first) continue;
+        if (word.first >= last) break;
+        const bool uncached = word.last > spell_cache_characters && SpellWord(state, text.substr(word.start, word.end - word.start));
+        int32_t run_left = 0, run_right = -1, run_y = 0;
+        std::size_t glyph_byte = word.start;
+        for (auto index = word.first; index < (std::max)(first, word.first); ++index)
+            espos::keyboard::detail::next_scalar(text, glyph_byte);
+        for (auto index = (std::max)(first, word.first); index < (std::min)(last, word.last); ++index) {
+            const auto rune = espos::keyboard::detail::next_scalar(text, glyph_byte);
+            if (index < spell_cache_characters ? !(field.misspelled[index / 8] & (1u << (index % 8))) : !uncached) continue;
+            lv_point_t position{}, next{};
+            lv_label_get_letter_pos(field.label, index, &position);
+            const auto y = label.y1 + position.y + height - 2;
+            if (y + 1 < viewport.y1 || y - 1 > viewport.y2) continue;
+            lv_label_get_letter_pos(field.label, index + 1, &next);
+            int32_t left = position.x, right = next.x;
+            auto at = glyph_byte;
+            const auto after = espos::keyboard::detail::next_scalar(text, at);
+            const auto width = lv_font_get_glyph_width(font, rune, after);
+            if (position.y != next.y || left == right || std::abs(right - left) > int32_t(width) + std::abs(letter_space) + 2) {
+                // A wrap has no adjacent caret on this row. Reuse the glyph's
+                // advance and the preceding caret direction for this one edge.
+                lv_point_t previous{};
+                if (index) lv_label_get_letter_pos(field.label, index - 1, &previous);
+                const bool rtl = position.y == next.y && left != right ? right < left
+                    : index && previous.y == position.y && previous.x > position.x;
+                right = left + (rtl ? -int32_t(width) : int32_t(width));
+            }
+            if (left > right) std::swap(left, right);
+            left += label.x1; right += label.x1;
+            if (run_right >= run_left && y == run_y && left <= run_right + 1 && right >= run_left - 1) {
+                run_left = (std::min)(run_left, left); run_right = (std::max)(run_right, right);
+            }
+            else {
+                if (run_right >= run_left) render_run(run_left, run_right, run_y);
+                run_left = left; run_right = right; run_y = y;
+            }
+        }
+        if (run_right >= run_left) render_run(run_left, run_right, run_y);
+    }
+    field.geometry_valid = !field.geometry_overflow;
+    field.geometry_label = label; field.geometry_viewport = viewport; field.geometry_font = font;
+    field.geometry_letter_space = letter_space; field.geometry_line_space = line_space;
+    field.geometry_align = align; field.geometry_direction = direction; field.geometry_trim = trim;
+}
+void ClearSpelling(State& state, lv_obj_t* field)
+{
+    auto& entries = state.spelling;
+    for (auto iterator = entries.begin(); iterator != entries.end();) {
+        auto* entry = *iterator;
+        if (field && field != entry->field) { ++iterator; continue; }
+        if (InTree(entry->label)) {
+            lv_obj_remove_event_cb_with_user_data(entry->label, SpellDraw, entry);
+            lv_obj_invalidate(entry->label);
+        }
+        delete entry; iterator = entries.erase(iterator);
+    }
+}
+void AttachSpelling(State& state, lv_obj_t* field)
+{
+    if (!state.spellcheck || !state.predictor || !field) return;
+    if (std::any_of(state.spelling.begin(), state.spelling.end(), [field](const auto* entry) { return entry->field == field; })) return;
+    auto* entry = new(std::nothrow) SpellField;
+    if (!entry) return;
+    entry->owner = &state; entry->field = field; entry->label = lv_textarea_get_label(field);
+    try { state.spelling.push_back(entry); } catch (...) { delete entry; return; }
+    if (!lv_obj_add_event_cb(entry->label, SpellDraw, LV_EVENT_DRAW_POST, entry) ||
+        !lv_obj_add_event_cb(entry->label, SpellDraw, LV_EVENT_DELETE, entry)) {
+        ClearSpelling(state, field); return;
+    }
+    lv_obj_invalidate(entry->label);
+}
+void InvalidateSpelling(State& state)
+{
+    if (!state.spellcheck || !state.predictor) { ClearSpelling(state); return; }
+    for (auto* field : state.fields) AttachSpelling(state, field);
+    for (auto* entry : state.spelling) {
+        entry->dirty = true;
+        if (InTree(entry->label)) lv_obj_invalidate(entry->label);
+    }
 }
 const lv_font_t* Font(State& state)
 {
@@ -317,6 +556,7 @@ void FieldEvent(lv_event_t* event)
     auto* field = lv_event_get_target_obj(event);
     const auto code = lv_event_get_code(event);
     if (code == LV_EVENT_DELETE) {
+        ClearSpelling(state, field);
         state.fields.erase(std::remove(state.fields.begin(), state.fields.end(), field), state.fields.end());
         if (state.target == field) Activate(state, nullptr, false);
     }
@@ -324,6 +564,12 @@ void FieldEvent(lv_event_t* event)
     else if (code == LV_EVENT_DEFOCUSED && state.target == field) {
         state.target_focused = false;
         DeferHide(state);
+    }
+    else if (code == LV_EVENT_VALUE_CHANGED) {
+        for (auto* entry : state.spelling) if (entry->field == field) {
+            entry->dirty = true;
+            if (InTree(entry->label)) lv_obj_invalidate(entry->label);
+        }
     }
 }
 void KeyFocus(lv_event_t* event)
@@ -400,11 +646,6 @@ std::size_t Lookup(void* context,std::string_view prefix,std::string_view previo
     else if (state->predictor) {
         count = lv_advanced_keyboard_predictor_suggest_folded(state->predictor, prefix.data(), prefix.size(),
             previous.data(), previous.size(), older.data(), older.size(), candidates.data(), candidates.size());
-        if (!count && !prefix.empty()) {
-            double probability = 0;
-            if (lv_advanced_keyboard_predictor_autocorrect_folded(state->predictor, prefix.data(), prefix.size(),
-                previous.data(), previous.size(), older.data(), older.size(), 0, &candidates[0], &probability)) count = 1;
-        }
     }
 #endif
     for (std::size_t i=0;i<count;++i) {
@@ -415,15 +656,65 @@ std::size_t Lookup(void* context,std::string_view prefix,std::string_view previo
     }
     return count;
 }
+std::size_t Corrections(void* context, std::string_view word, std::string_view previous, std::string_view older,
+                        espos::keyboard::prediction::Suggestion* output, bool& preferred) noexcept
+{
+    preferred = false;
+#if LVSERIAL_USE_ADVANCED_KEYBOARD_PREDICTION
+    auto& state = *static_cast<State*>(context);
+    if (!state.predictor || state.lookup || word.empty()) return 0;
+    std::array<lv_advanced_keyboard_suggestion_t, LV_ADVANCED_KEYBOARD_SUGGESTION_COUNT> candidates{};
+    auto count = lv_advanced_keyboard_predictor_correct_folded(state.predictor, word.data(), word.size(),
+        previous.data(), previous.size(), older.data(), older.size(), candidates.data(), candidates.size());
+    lv_advanced_keyboard_suggestion_t accepted{}; double probability = 0;
+    if (state.autocorrect && lv_advanced_keyboard_predictor_autocorrect_folded(state.predictor, word.data(), word.size(),
+        previous.data(), previous.size(), older.data(), older.size(), state.autocorrect_threshold, &accepted, &probability)) {
+        const auto* language = lv_advanced_keyboard_get_language(state.root);
+        const bool han = !std::strcmp(language, "zh-CN");
+        auto* editor = espos::keyboard::view::typing_view_editor(state.root);
+        const auto input = espos::keyboard::detail::capture_suggestion_text(editor, han);
+        std::array<char, LV_ADVANCED_KEYBOARD_SUGGESTION_BYTES + 1> display{};
+        const bool listed = !std::strcmp(language, "fr-FR") || !std::strcmp(language, "de-DE") || !std::strcmp(language, "el-GR");
+        const auto length = listed ? espos::keyboard::detail::display_suggestion(input,
+            {accepted.text, accepted.length}, display.data(), display.size(), word)
+            : espos::keyboard::detail::display_suggestion(input, {accepted.text, accepted.length}, display.data(), display.size());
+        preferred = length && espos::keyboard::detail::can_accept_suggestion(editor, input, {display.data(), length}, false, han);
+        if (!preferred) {
+            for (std::size_t i = 0; i < count; ++i) {
+                if (!ValidSuggestion(candidates[i])) { output[i] = {}; continue; }
+                output[i].length = candidates[i].length; output[i].mass = candidates[i].mass;
+                std::memcpy(output[i].text.data(), candidates[i].text, candidates[i].length);
+            }
+            return count;
+        }
+        auto match = count;
+        for (std::size_t i = 0; i < count; ++i) if (candidates[i].length == accepted.length &&
+            !std::memcmp(candidates[i].text, accepted.text, accepted.length)) { match = i; break; }
+        if (match == count) count = (std::min)(count + 1, candidates.size());
+        for (auto i = (std::min)(match, count - 1); i; --i) candidates[i] = candidates[i - 1];
+        candidates[0] = accepted;
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!ValidSuggestion(candidates[i])) { output[i] = {}; continue; }
+        output[i].length = candidates[i].length; output[i].mass = candidates[i].mass;
+        std::memcpy(output[i].text.data(), candidates[i].text, candidates[i].length);
+    }
+    return count;
+#else
+    (void)context; (void)word; (void)previous; (void)older; (void)output;
+    return 0;
+#endif
+}
 void UpdateLookup(State& state)
 {
+    espos::keyboard::view::set_typing_view_correction_lookup(state.root, state.predictor ? Corrections : nullptr, &state);
     espos::keyboard::view::set_typing_view_lookup(state.root, (state.lookup || state.predictor) ? Lookup : nullptr, &state);
 }
 void CorrectBoundary(void* context, lv_obj_t* editor)
 {
 #if LVSERIAL_USE_ADVANCED_KEYBOARD_PREDICTION
     auto& state = *static_cast<State*>(context);
-    if (!state.autocorrect || !state.predictor || !editor ||
+    if (!state.autocorrect || !state.predictor || state.lookup || !editor ||
         lv_advanced_keyboard_get_textarea_input_mode(editor) == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC) return;
     const auto* language = espos::keyboard::keyboard_language(espos::keyboard::view::typing_view_keyboard(state.root));
     const bool han = !std::strcmp(language, "zh-CN");
@@ -517,7 +808,7 @@ lv_obj_t* lv_advanced_keyboard_get_textarea(lv_obj_t* object) { return Data(obje
 lv_obj_t* lv_advanced_keyboard_get_keyboard(lv_obj_t* object) { return Data(object) ? espos::keyboard::view::typing_view_keyboard(object) : nullptr; }
 bool lv_advanced_keyboard_set_language(lv_obj_t* object, const char* language) {
     if (!Data(object) || !espos::keyboard::view::set_typing_view_language(object, language)) return false;
-    Style(*Data(object)); return true;
+    Style(*Data(object)); InvalidateSpelling(*Data(object)); return true;
 }
 const char* lv_advanced_keyboard_get_language(lv_obj_t* object) { return Data(object) ? espos::keyboard::keyboard_language(espos::keyboard::view::typing_view_keyboard(object)) : ""; }
 size_t lv_advanced_keyboard_language_count(void) { return espos::keyboard::keyboard_language_count(); }
@@ -534,6 +825,7 @@ bool lv_advanced_keyboard_bind_textarea(lv_obj_t* object, lv_obj_t* field)
     if (!lv_obj_add_event_cb(field, FieldEvent, LV_EVENT_ALL, state)) {
         state->fields.pop_back(); return false;
     }
+    AttachSpelling(*state, field);
     return true;
 }
 bool lv_advanced_keyboard_set_textarea(lv_obj_t* object, lv_obj_t* field)
@@ -550,6 +842,7 @@ void lv_advanced_keyboard_unbind_textarea(lv_obj_t* object, lv_obj_t* field)
     if (!state || !field) return;
     if (state->target == field && !Activate(*state, nullptr, false)) return;
     lv_obj_remove_event_cb_with_user_data(field, FieldEvent, state);
+    ClearSpelling(*state, field);
     state->fields.erase(std::remove(state->fields.begin(), state->fields.end(), field), state->fields.end());
 }
 void lv_advanced_keyboard_unbind_all(lv_obj_t* object)
@@ -558,6 +851,7 @@ void lv_advanced_keyboard_unbind_all(lv_obj_t* object)
     if (!state) return;
     if (!Activate(*state, nullptr, false)) return;
     for (auto* field : state->fields) lv_obj_remove_event_cb_with_user_data(field, FieldEvent, state);
+    ClearSpelling(*state);
     state->fields.clear();
 }
 size_t lv_advanced_keyboard_bound_textarea_count(lv_obj_t* object) { auto* state = Data(object); return state ? state->fields.size() : 0; }
@@ -580,14 +874,17 @@ void lv_advanced_keyboard_set_predictor(lv_obj_t* object, lv_advanced_keyboard_p
         }
 #endif
         state->predictor = predictor;
+        InvalidateSpelling(*state);
         UpdateLookup(*state);
     }
 }
 lv_advanced_keyboard_predictor_t* lv_advanced_keyboard_get_predictor(lv_obj_t* object) { auto* state = Data(object); return state ? state->predictor : nullptr; }
-void lv_advanced_keyboard_set_autocorrect(lv_obj_t* object, bool enabled) { if (auto* state = Data(object)) state->autocorrect = enabled; }
+void lv_advanced_keyboard_set_autocorrect(lv_obj_t* object, bool enabled) { if (auto* state = Data(object)) { state->autocorrect = enabled; UpdateLookup(*state); } }
 bool lv_advanced_keyboard_get_autocorrect(lv_obj_t* object) { auto* state = Data(object); return state && state->autocorrect; }
-void lv_advanced_keyboard_set_autocorrect_threshold(lv_obj_t* object, double value) { if (auto* state = Data(object)) if (std::isfinite(value) && value >= 0 && value <= 1) state->autocorrect_threshold = value; }
-double lv_advanced_keyboard_get_autocorrect_threshold(lv_obj_t* object) { auto* state = Data(object); return state ? state->autocorrect_threshold : 0.3; }
+void lv_advanced_keyboard_set_spellcheck(lv_obj_t* object, bool enabled) { if (auto* state = Data(object)) { state->spellcheck = enabled; InvalidateSpelling(*state); } }
+bool lv_advanced_keyboard_get_spellcheck(lv_obj_t* object) { auto* state = Data(object); return state && state->spellcheck; }
+void lv_advanced_keyboard_set_autocorrect_threshold(lv_obj_t* object, double value) { if (auto* state = Data(object)) if (std::isfinite(value) && value >= 0 && value <= 1) { state->autocorrect_threshold = value; UpdateLookup(*state); } }
+double lv_advanced_keyboard_get_autocorrect_threshold(lv_obj_t* object) { auto* state = Data(object); return state ? state->autocorrect_threshold : 0.9; }
 void lv_advanced_keyboard_set_text(lv_obj_t* object,const char* text)
 {
     auto* entry=lv_advanced_keyboard_get_textarea(object);

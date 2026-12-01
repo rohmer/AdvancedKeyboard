@@ -26,4 +26,10 @@ void set_typing_view_word_boundary_handler(lv_obj_t* view, WordBoundaryHandler h
 using DismissHandler = void (*)(void* context);
 void set_typing_view_dismiss_handler(lv_obj_t* view, DismissHandler handler, void* context);
 void set_typing_view_lookup(lv_obj_t* view, SuggestionLookup lookup, void* context);
+// Optional whole-word edit suggestions. The first candidate is emphasized only
+// when preferred is true; the ordinary completion callback remains unchanged.
+using CorrectionLookup = std::size_t (*)(void* context, std::string_view word,
+    std::string_view previous, std::string_view older, prediction::Suggestion* output,
+    bool& preferred) noexcept;
+void set_typing_view_correction_lookup(lv_obj_t* view, CorrectionLookup lookup, void* context);
 }

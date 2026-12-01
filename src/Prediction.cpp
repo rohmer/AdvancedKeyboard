@@ -320,6 +320,20 @@ void lv_advanced_keyboard_predictor_destroy(lv_advanced_keyboard_predictor_t* pr
 }
 size_t lv_advanced_keyboard_predictor_workspace_bytes(void) {return sizeof(lv_advanced_keyboard_predictor);}
 uint32_t lv_advanced_keyboard_predictor_node_count(const lv_advanced_keyboard_predictor_t* predictor) {return predictor?predictor->model.NodeCount():0;}
+bool lv_advanced_keyboard_predictor_contains_folded(const lv_advanced_keyboard_predictor_t* predictor,
+    const char* word,size_t word_size)
+{
+    std::string_view token;
+    return predictor && Token(word,word_size,token) && predictor->model.ContainsWord(token);
+}
+bool lv_advanced_keyboard_predictor_contains_utf8(const lv_advanced_keyboard_predictor_t* predictor,
+    const char* word,size_t word_size)
+{
+    std::string_view token,folded;
+    char buffer[prediction::AutocorrectScratch::kMaxFoldedTokenBytes];
+    return predictor && Token(word,word_size,token) &&
+        prediction::FoldUtf8(token,buffer,sizeof buffer,folded) && predictor->model.ContainsWord(folded);
+}
 size_t lv_advanced_keyboard_predictor_suggest_folded(lv_advanced_keyboard_predictor_t* predictor,
     const char* prefix,size_t prefix_size,const char* previous,size_t previous_size,
     const char* older,size_t older_size,lv_advanced_keyboard_suggestion_t* output,size_t capacity)
@@ -328,6 +342,17 @@ size_t lv_advanced_keyboard_predictor_suggest_folded(lv_advanced_keyboard_predic
     if (!predictor || !output || !capacity || !Token(prefix,prefix_size,p) || !Token(previous,previous_size,v) || !Token(older,older_size,o)) return 0;
     std::array<prediction::Suggestion,prediction::kSuggestionCount> candidates{};
     const auto count=prediction::Suggest(predictor->model,predictor->prefix,p,v,o,candidates.data(),capacity);
+    for (size_t i=0;i<count;++i) CopySuggestion(output[i],candidates[i]);
+    return count;
+}
+size_t lv_advanced_keyboard_predictor_correct_folded(lv_advanced_keyboard_predictor_t* predictor,
+    const char* typed,size_t typed_size,const char* previous,size_t previous_size,
+    const char* older,size_t older_size,lv_advanced_keyboard_suggestion_t* output,size_t capacity)
+{
+    std::string_view t,v,o;
+    if (!predictor || !output || !capacity || !Token(typed,typed_size,t) || !Token(previous,previous_size,v) || !Token(older,older_size,o)) return 0;
+    std::array<prediction::Suggestion,prediction::kSuggestionCount> candidates{};
+    const auto count=prediction::SuggestCorrections(predictor->model,predictor->autocorrect,t,v,o,candidates.data(),capacity);
     for (size_t i=0;i<count;++i) CopySuggestion(output[i],candidates[i]);
     return count;
 }

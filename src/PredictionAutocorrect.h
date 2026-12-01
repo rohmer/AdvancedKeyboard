@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include "espos_keyboard/Prediction.h"
 
 namespace espos::keyboard::prediction {
 
@@ -73,5 +74,15 @@ bool BestAutocorrection(const Model& model, AutocorrectScratch& scratch, std::st
 bool BestAutocorrectionUtf8(const Model& model, AutocorrectScratch& scratch, std::string_view typed,
                             AutocorrectResult& result, std::string_view previous = {},
                             std::string_view older = {}) noexcept;
+
+// Rank nearby retained words for an explicit user choice. Unlike automatic
+// correction, low-confidence, tied and multiple-edit candidates are allowed.
+// At most kSuggestionCount outputs are filled. Output storage is caller owned;
+// no scratch growth or query-time allocations are required. Exact known words,
+// invalid UTF-8 and numeric tokens have no manual correction list.
+std::size_t SuggestCorrections(const Model& model, AutocorrectScratch& scratch,
+                              std::string_view folded_typed, std::string_view folded_previous,
+                              std::string_view folded_older, Suggestion* output,
+                              std::size_t capacity = kSuggestionCount) noexcept;
 
 }  // namespace espos::keyboard::prediction

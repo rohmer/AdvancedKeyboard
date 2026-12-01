@@ -119,7 +119,7 @@ for the application and document metadata.
 
 The built-in English model supplies real prefix completions, contextual
 next-word suggestions and keyboard-weighted spelling correction. Autocorrect
-uses an explicit probability threshold; the default is 0.3. Its candidates
+uses an explicit confidence threshold; the default is 0.9 (90%). Its candidates
 include keeping the typed word. Digit-bearing tokens and protected number
 and calendar words are retained. Password fields suppress predictions.
 Suggestion acceptance preserves capitalization and replaces the word at the
@@ -128,6 +128,33 @@ French, German and Greek vocabulary-filtered models keep lowercase spelling;
 their query path preserves German sharp S and Greek final sigma instead of
 applying a second Unicode case fold. The keyboard's precomposed script keys
 match the models' NFC spelling. Original Unicode-fold APIs remain available.
+
+Enable **Highlight misspelled words** in Creator's project-level Advanced Keyboard
+properties, or call `lv_advanced_keyboard_set_spellcheck(keyboard, true)` in a
+native integration. This option starts disabled. Bound textareas show red
+squiggles under words absent from the selected trie's retained vocabulary;
+prefixes alone are not dictionary matches. Password and numeric input fields
+are excluded. The markers do not modify the text, caret or authored styles.
+Each enabled bound field uses a 512-byte spelling mask and an optional cache of
+up to 256 visible underline segments. Longer text is checked beyond that mask
+as it becomes visible. Disabling spellcheck or unbinding the field frees this
+storage; no extra model copy is created.
+
+Place the caret inside a misspelled word to see nearby spelling candidates.
+Selecting one replaces that whole word while preserving the surrounding text.
+Low-confidence candidates remain available for an explicit choice. The first
+candidate is shown in bold at the end of a word only when automatic correction
+is enabled and the same candidate passes the configured confidence and safety
+gates. Pressing Space then accepts that word before inserting the space.
+Ambiguous and multiple-edit candidates do not become automatic corrections
+merely because they appear in the suggestion bar. Confidence is the correction
+scorer's relative evidence, not a calibrated real-world accuracy percentage.
+
+```c
+lv_advanced_keyboard_set_spellcheck(keyboard, true);
+lv_advanced_keyboard_set_autocorrect(keyboard, true);
+lv_advanced_keyboard_set_autocorrect_threshold(keyboard, 0.9);
+```
 
 `include/lv_advanced_keyboard_prediction.h` exposes the portable engine.
 `lv_advanced_keyboard_predictor_create_builtin()` uses shared immutable

@@ -21,6 +21,7 @@ struct TypingView {
     lv_obj_t* language = nullptr;
     lv_obj_t* size = nullptr;
     lv_obj_t* rtl = nullptr;
+    lv_obj_t* spellcheck = nullptr;
     lv_obj_t* orientation = nullptr;
     bool authored_font = false;
     bool fill_parent = false;
@@ -106,6 +107,7 @@ void refresh_controls(TypingView& view)
         lv_obj_set_style_text_font(view.editor, keyboard_language_font(language), LV_PART_MAIN);
     if (lv_advanced_keyboard_get_right_to_left(view.keyboard)) lv_obj_add_state(view.rtl, LV_STATE_CHECKED);
     else lv_obj_remove_state(view.rtl, LV_STATE_CHECKED);
+    lv_obj_set_state(view.spellcheck, LV_STATE_CHECKED, lv_advanced_keyboard_get_spellcheck(view.keyboard));
     view.sizes.clear(); view.sizes.push_back(0);
     std::string options = "None";
     for (std::size_t i = 0; i < bundled::Count(); ++i) {
@@ -148,6 +150,11 @@ void on_orientation(lv_event_t* event)
     const auto index = lv_dropdown_get_selected(view.orientation);
     if (index < rotations.size()) set_typing_view_orientation(view.root, rotations[index]);
 }
+void on_spellcheck(lv_event_t* event)
+{
+    auto& view = *static_cast<TypingView*>(lv_event_get_user_data(event));
+    set_typing_view_spellcheck(view.root, lv_obj_has_state(view.spellcheck, LV_STATE_CHECKED));
+}
 lv_obj_t* create_view(lv_obj_t* parent, std::int32_t width, std::int32_t height,
     SuggestionLookup lookup, void* context, const KeyStyle& style, bool fill_parent)
 {
@@ -180,7 +187,8 @@ lv_obj_t* create_view(lv_obj_t* parent, std::int32_t width, std::int32_t height,
     state->language = lv_dropdown_create(toolbar);
     state->size = lv_dropdown_create(toolbar);
     state->rtl = lv_checkbox_create(toolbar);
-    if (!state->language || !state->size || !state->rtl) { lv_obj_delete(root); return nullptr; }
+    state->spellcheck = lv_checkbox_create(toolbar);
+    if (!state->language || !state->size || !state->rtl || !state->spellcheck) { lv_obj_delete(root); return nullptr; }
     lv_obj_set_width(state->language, 210); lv_obj_set_width(state->size, 155);
     std::string languages;
     for (std::size_t i = 0; i < lv_advanced_keyboard_language_count(); ++i) {
@@ -189,6 +197,7 @@ lv_obj_t* create_view(lv_obj_t* parent, std::int32_t width, std::int32_t height,
     }
     lv_dropdown_set_options(state->language, languages.c_str());
     lv_checkbox_set_text(state->rtl, "RTL");
+    lv_checkbox_set_text(state->spellcheck, "Highlight misspelled words");
     if (fill_parent) {
         state->orientation = lv_dropdown_create(toolbar);
         if (!state->orientation) { lv_obj_delete(root); return nullptr; }
@@ -202,6 +211,7 @@ lv_obj_t* create_view(lv_obj_t* parent, std::int32_t width, std::int32_t height,
     if (!lv_obj_add_event_cb(state->language, on_language, LV_EVENT_VALUE_CHANGED, state) ||
         !lv_obj_add_event_cb(state->size, on_model, LV_EVENT_VALUE_CHANGED, state) ||
         !lv_obj_add_event_cb(state->rtl, on_rtl, LV_EVENT_VALUE_CHANGED, state) ||
+        !lv_obj_add_event_cb(state->spellcheck, on_spellcheck, LV_EVENT_VALUE_CHANGED, state) ||
         !lv_obj_add_event_cb(root, on_size, LV_EVENT_SIZE_CHANGED, state)) { lv_obj_delete(root); return nullptr; }
     lv_obj_set_width(state->keyboard, LV_PCT(100));
     lv_advanced_keyboard_set_key_background(state->keyboard, style.background);
@@ -289,6 +299,12 @@ bool set_typing_view_right_to_left(lv_obj_t* root, bool enabled)
     lv_advanced_keyboard_set_right_to_left(view->keyboard, enabled); refresh_controls(*view); return true;
 }
 bool typing_view_right_to_left(lv_obj_t* root) { return lv_advanced_keyboard_get_right_to_left(typing_view_advanced_keyboard(root)); }
+bool set_typing_view_spellcheck(lv_obj_t* root, bool enabled)
+{
+    auto* view = data(root); if (!view || !view->keyboard) return false;
+    lv_advanced_keyboard_set_spellcheck(view->keyboard, enabled); refresh_controls(*view); return true;
+}
+bool typing_view_spellcheck(lv_obj_t* root) { return lv_advanced_keyboard_get_spellcheck(typing_view_advanced_keyboard(root)); }
 bool set_typing_view_trie(lv_obj_t* root, const char* language, std::uint32_t size_kib)
 {
     auto* view = data(root); if (!view || !view->keyboard || !language) return false;

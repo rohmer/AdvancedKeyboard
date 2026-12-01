@@ -189,6 +189,34 @@ bool is_selected(lv_obj_t* textarea)
 
 }  // namespace
 
+std::uint32_t next_scalar(std::string_view text, std::size_t& byte)
+{
+    const auto rune = next_rune(text, byte); byte += rune.width; return rune.value;
+}
+
+bool next_word(std::string_view text, std::size_t& byte, std::uint32_t& character,
+               WordSpan& result, bool hanTokens)
+{
+    while (byte < text.size() && !is_word(next_rune(text, byte).value)) {
+        byte += next_rune(text, byte).width; ++character;
+    }
+    if (byte == text.size()) return false;
+    result.start = byte; result.first = character;
+    const auto first = next_rune(text, byte);
+    byte += first.width; ++character;
+    if (!(hanTokens && prediction::IsHanScalar(first.value))) while (byte < text.size()) {
+        const auto rune = next_rune(text, byte);
+        const auto after = next_rune(text, byte + rune.width);
+        if (hanTokens && prediction::IsHanScalar(rune.value)) break;
+        if (!is_word(rune.value) && !mark(rune.value) &&
+            !(apostrophe(rune.value) && is_word(after.value)) &&
+            !(joiner(rune.value) && (is_word(after.value) || mark(after.value)))) break;
+        byte += rune.width; ++character;
+    }
+    result.end = byte; result.last = character;
+    return true;
+}
+
 SuggestionText capture_suggestion_text(lv_obj_t* textarea, bool hanTokens)
 {
     SuggestionText input{};
@@ -258,7 +286,8 @@ std::size_t display_suggestion(const SuggestionText& input, std::string_view raw
     return size;
 }
 
-bool accept_suggestion(lv_obj_t* textarea, const SuggestionText& input, std::string_view word, bool add_space, bool hanTokens)
+static bool replace_suggestion(lv_obj_t* textarea, const SuggestionText& input, std::string_view word,
+                               bool add_space, bool hanTokens, bool apply)
 {
     if (textarea == nullptr || word.empty() || input.selected || lv_textarea_get_password_mode(textarea) ||
         lv_textarea_get_text(textarea) != input.text.data() || lv_textarea_get_cursor_pos(textarea) != input.caret ||
@@ -275,8 +304,34 @@ bool accept_suggestion(lv_obj_t* textarea, const SuggestionText& input, std::str
     }
     add_space = add_space && !hanTokens;
     const auto tail = input.text.substr(input.end);
-    const bool append_space = add_space && tail.empty();
+    bool append_space = add_space && tail.empty();
     const bool advance_space = add_space && !tail.empty() && (tail.front() == ' ' || tail.front() == '\t');
+    const auto characters = character_count(input.text.substr(0, input.start)) + character_count(word) +
+        character_count(tail);
+    const auto maximum = lv_textarea_get_max_length(textarea);
+    if (maximum && characters > maximum) return false;
+    if (maximum && characters == maximum) append_space = false;
+    const auto* allowed = lv_textarea_get_accepted_chars(textarea);
+    if (allowed && *allowed) {
+        const std::string_view accepted = allowed;
+        const auto permits = [&](std::string_view value) {
+            for (std::size_t at = 0; at < value.size();) {
+                const auto rune = next_rune(value, at); bool found = false;
+                for (std::size_t candidate = 0; candidate < accepted.size();) {
+                    const auto other = next_rune(accepted, candidate);
+                    if (other.value == rune.value) { found = true; break; }
+                    candidate += other.width;
+                }
+                if (!found) return false;
+                at += rune.width;
+            }
+            return true;
+        };
+        // set_text also applies LVGL accepted-character filtering. Preflight
+        // the complete result so a correction cannot strip surrounding text.
+        if (!permits(input.text.substr(0, input.start)) || !permits(word) || !permits(tail)) return false;
+        if (append_space && !permits(" ")) append_space = false;
+    }
     const auto preserved = input.start + tail.size();
     constexpr auto max_size = std::numeric_limits<std::size_t>::max();
     const std::size_t overhead = append_space ? 2 : 1;
@@ -286,6 +341,7 @@ bool accept_suggestion(lv_obj_t* textarea, const SuggestionText& input, std::str
     if (prefix_length > input.caret) return false;
     const auto caret = input.caret - prefix_length + character_count(word) + (append_space || advance_space);
     if (caret > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) return false;
+    if (!apply) return true;
 
     auto* replacement = static_cast<char*>(lv_malloc(size + 1));
     if (replacement == nullptr) return false;
@@ -300,5 +356,10 @@ bool accept_suggestion(lv_obj_t* textarea, const SuggestionText& input, std::str
     lv_textarea_set_cursor_pos(textarea, static_cast<std::int32_t>(caret));
     return true;
 }
+
+bool accept_suggestion(lv_obj_t* textarea, const SuggestionText& input, std::string_view word, bool add_space, bool hanTokens)
+{ return replace_suggestion(textarea, input, word, add_space, hanTokens, true); }
+bool can_accept_suggestion(lv_obj_t* textarea, const SuggestionText& input, std::string_view word, bool add_space, bool hanTokens)
+{ return replace_suggestion(textarea, input, word, add_space, hanTokens, false); }
 
 }  // namespace espos::keyboard::detail

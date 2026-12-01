@@ -34,6 +34,10 @@ bool set_typing_view_language(lv_obj_t* view, const char* language);
 const char* typing_view_language(lv_obj_t* view);
 bool set_typing_view_right_to_left(lv_obj_t* view, bool enabled);
 bool typing_view_right_to_left(lv_obj_t* view);
+// Toggles dictionary-based red squiggles in the active field. The keyboard's
+// selected trie is used; numeric/password fields are never marked.
+bool set_typing_view_spellcheck(lv_obj_t* view, bool enabled);
+bool typing_view_spellcheck(lv_obj_t* view);
 bool set_typing_view_trie(lv_obj_t* view, const char* language, std::uint32_t size_kib);
 // Transfers ownership only on success. The optional lease retains mapped flash
 // bytes through predictor destruction, including the no-PSRAM fallback.

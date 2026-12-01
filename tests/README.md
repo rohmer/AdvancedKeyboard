@@ -22,6 +22,14 @@ Linux use GCC or Clang. A direct `cmake -S tests -B build/tests` build is also
 supported. Tests use host-only LVGL type declarations to compile the real C
 prediction facade; they do not link a fake widget or pretend to verify rendering.
 
+With a real LVGL target and `ADVKBD_BUILD_WIDGET=ON`, the suite also builds
+`AdvancedKeyboardSuggestionText`. It checks complete-word replacement at Unicode
+cursor positions, punctuation and surrounding text, non-mutating fit checks,
+maximum lengths and accepted-character restrictions. Optional trailing spaces
+must never prevent a word that fits or cause neighboring text to be truncated.
+This test uses real LVGL textareas; it is omitted from headless builds. See
+the widget configuration examples in [BUILD.md](../BUILD.md).
+
 The suites cover legacy and radix decoding, codec/index byte parity, cached
 node/count/score metadata, Unicode prediction, autocorrect decisions, per-query
 C++ allocations, a real C consumer, modified Kneser–Ney normalization/external

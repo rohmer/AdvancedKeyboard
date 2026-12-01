@@ -56,11 +56,20 @@ void LegacyParity(const char* directory) {
             for(std::size_t i = 0; i != a; ++i) Require(expected[i].Word() == actual[i].Word() && expected[i].mass == actual[i].mass, "Radix changed legacy suggestion order/count");
         }
     prediction::AutocorrectScratch old_scratch{}, new_scratch{};
+    for(const auto* word : {"", "the", "th", "hel", "hello", "in the", "missing"})
+        Require(legacy.ContainsWord(word) == radix.ContainsWord(word), "Radix changed exact spelling membership");
     for(const auto* word : {"teh", "helo", "wrold", "ths", "the", "monday", "123"}) {
         prediction::AutocorrectResult old_result{}, new_result{};
         const auto a = prediction::BestAutocorrectionUtf8(legacy, old_scratch, word, old_result, "in", "was");
         const auto b = prediction::BestAutocorrectionUtf8(radix, new_scratch, word, new_result, "in", "was");
         Require(a == b && old_result.word == new_result.word && std::abs(old_result.probability - new_result.probability) < 1e-12, "Radix changed legacy Unicode autocorrection");
+        std::array<prediction::Suggestion,3> old_choices{}, new_choices{};
+        const auto old_count = prediction::SuggestCorrections(legacy, old_scratch, word, "in", "was", old_choices.data());
+        const auto new_count = prediction::SuggestCorrections(radix, new_scratch, word, "in", "was", new_choices.data());
+        Require(old_count == new_count, "Radix changed manual correction count");
+        for(std::size_t i = 0; i != old_count; ++i)
+            Require(old_choices[i].Word() == new_choices[i].Word() && old_choices[i].mass == new_choices[i].mass,
+                    "Radix changed manual correction ranking/counts");
     }
     std::vector<uint8_t> v2{'N','G','T','R'}; Put32(v2,2); Put32(v2,4); Put32(v2,12);
     PutRecord(v2,2,17,0); PutRecord(v2,3,17,0); PutRecord(v2,0,17,'x'); PutRecord(v2,0,17,'x');
@@ -68,6 +77,7 @@ void LegacyParity(const char* directory) {
     Require(fixed.Open(v2.data(),v2.size(),nullptr,0), "Legacy v2 model did not open");
     prediction::Node node{};
     Require(fixed.GetNode(fixed.FindPrefix("x"),node) && node.terminal == 17, "Legacy v2 terminal count changed");
+    Require(fixed.ContainsWord("x") && !fixed.ContainsWord("") && !fixed.ContainsWord("xx"), "Legacy v2 dictionary membership failed");
     Require(prediction::ConvertToRadix(v2.data(),v2.size(),nullptr,0).logical_nodes == 4, "Legacy v2 conversion failed");
     if(directory) std::ofstream(std::string(directory)+"/fixed.ngtr",std::ios::binary).write(reinterpret_cast<const char*>(v2.data()),v2.size());
     std::cout << "Legacy v2/v3 parity: " << packed.logical_nodes << " logical / " << packed.physical_nodes << " physical nodes; "
@@ -118,9 +128,18 @@ void ScoredAndWide(const char* directory) {
     // French corpus preparation retains accents; test the already-prepared API.
     prediction::BestAutocorrection(model,correction,u8"écloe",result);
     Require(result.word == u8"école", "Unicode transposition across compressed edges failed");
+    Require(model.ContainsWord(u8"école") && !model.ContainsWord(u8"éco") && !model.ContainsWord(u8"écloe"),
+        "Unicode exact membership confused a compressed-edge prefix with a word");
+    std::array<prediction::Suggestion,3> choices{};
+    Require(prediction::SuggestCorrections(model,correction,u8"écloe",{},{},choices.data()) > 0 && choices[0].Word() == u8"école",
+        "Unicode manual correction across compressed edges failed");
     allocations = 0; count_allocations = true;
-    for(int i = 0; i != 25; ++i) prediction::BestAutocorrection(model,correction,u8"écloe",result);
-    count_allocations = false; Require(!allocations, "Unicode autocorrect allocated memory per query");
+    for(int i = 0; i != 25; ++i) {
+        prediction::BestAutocorrection(model,correction,u8"écloe",result);
+        prediction::SuggestCorrections(model,correction,u8"écloe",{},{},choices.data());
+        model.ContainsWord(u8"école");
+    }
+    count_allocations = false; Require(!allocations, "Unicode spelling/autocorrect/manual candidates allocated memory per query");
     const std::string long_word(300,'x');
     auto long_span = prediction::EncodeRadixModel({{long_word,9}});
     Require(model.Open(long_span.trie.data(),long_span.trie.size(),long_span.index.data(),long_span.index.size()) &&
@@ -171,6 +190,16 @@ void CorrectionSafety(const char* directory) {
         Require(changed == !expected.empty() && (!changed || result.word == expected), name);
         Require(!changed || std::isfinite(result.probability), "Safety-gated correction confidence is nonfinite");
         if (parity.is_open()) parity << name << '\t' << changed << '\t' << result.word << '\t' << result.probability << '\n';
+        std::array<prediction::Suggestion,3> choices{};
+        const auto count = prediction::SuggestCorrections(model,scratch,typed,{},{},choices.data());
+        if (std::string_view(name) == "ambiguous-runner")
+            Require(!changed && count == 2 && choices[0].Word() == u8"cafà" && choices[1].Word() == u8"café",
+                "Ambiguous spelling choices were hidden or automatically authorized");
+        if (std::string_view(name) == "keep-margin")
+            Require(!changed && count == 1 && choices[0].Word() == "garden",
+                "Low-confidence spelling choice was hidden from explicit user selection");
+        if (std::string_view(name) == "known-retention")
+            Require(count == 0, "Known dictionary word unexpectedly produced spelling corrections");
         allocations = 0; count_allocations = true;
         for (int i = 0; i < 10; ++i) prediction::BestAutocorrection(model,scratch,typed,result);
         count_allocations = false; Require(!allocations, "Autocorrect safety gate allocated per query");

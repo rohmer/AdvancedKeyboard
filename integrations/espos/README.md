@@ -22,3 +22,17 @@ build does not compile them or any ESPOS board/display/startup drivers.
 New applications can use `lv_advanced_keyboard_*` directly, bind externally
 owned textareas, and supply their own display, input and model lifetime policy.
 No dependency on the ESPOS checkout is required by this source tree.
+
+The demo toolbar's **Highlight misspelled words** checkbox enables red squiggly
+underlines for words absent from the selected prediction trie. It starts off;
+password and numeric fields are excluded, and a dictionary is required. Tap a
+marked word, place the cursor within it and select a suggestion to replace that
+whole word. The portable facade exposes `lv_advanced_keyboard_set_spellcheck`;
+the legacy adapter also exposes `set_typing_view_spellcheck` and
+`typing_view_spellcheck`.
+
+Autocorrect starts with a confidence threshold of **90%**. The qualifying top
+correction is bold in the suggestion row, and Space accepts that correction.
+Set a different threshold with `lv_advanced_keyboard_set_autocorrect_threshold`
+using a fraction from 0 to 1 (for example `0.90`). Spellcheck and autocorrect are
+independent controls.

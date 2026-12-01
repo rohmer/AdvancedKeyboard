@@ -10,6 +10,17 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <cstdlib>
+#include <new>
+
+static bool count_allocations;
+static size_t query_allocations;
+void* operator new(size_t size) {if(count_allocations) ++query_allocations;if(auto* value=std::malloc(size?size:1)) return value;throw std::bad_alloc();}
+void operator delete(void* value) noexcept {std::free(value);}
+void operator delete(void* value,size_t) noexcept {std::free(value);}
+void* operator new[](size_t size) {return ::operator new(size);}
+void operator delete[](void* value) noexcept {std::free(value);}
+void operator delete[](void* value,size_t) noexcept {std::free(value);}
 
 namespace {
 void Check(bool valid,const char* message) {if (!valid) throw std::runtime_error(message);}
@@ -43,7 +54,8 @@ std::vector<uint8_t> Fixture()
     Node combined,unigrams;
     for (const auto& word:std::vector<std::pair<std::string,uint32_t>>{
         {"hello",100000},{"help",200},{"the",1000000},{"there",1000},{"their",500},{"world",100},
-        {"in",500},{"in the",50000},{"in there",1},{"was in the",50000}}) {
+        {"in",500},{"in the",50000},{"in there",1},{"was in the",50000},
+        {u8"café",500},{"strasse",200},{"context onlyword",15}}) {
         Insert(combined,word.first,word.second);
         if (word.first.find(' ')==std::string::npos) Insert(unigrams,word.first,word.second);
     }
@@ -72,6 +84,51 @@ void Corrections(lv_advanced_keyboard_predictor_t* predictor)
     Check(!lv_advanced_keyboard_predictor_autocorrect_utf8(predictor,"teh",3,nullptr,0,nullptr,0,std::nan(""),&word,&probability),"NaN threshold accepted");
     Check(!lv_advanced_keyboard_predictor_autocorrect_utf8(predictor,nullptr,4,nullptr,0,nullptr,0,0.3,&word,&probability),"Invalid token pointer accepted");
 }
+void SpellingAndChoices(lv_advanced_keyboard_predictor_t* predictor)
+{
+    for(const char* word:{"hello","help","the",u8"café","strasse"})
+        Check(lv_advanced_keyboard_predictor_contains_folded(predictor,word,std::strlen(word)),"Retained unigram was reported misspelled");
+    for(const char* word:{"","hel","hell","teh","onlyword","context onlyword","hello ","the\n"})
+        Check(!lv_advanced_keyboard_predictor_contains_folded(predictor,word,std::strlen(word)),"Prefix/context/empty word was treated as an exact unigram");
+    Check(lv_advanced_keyboard_predictor_contains_utf8(predictor,"HELLO",5) &&
+        lv_advanced_keyboard_predictor_contains_utf8(predictor,u8"CAFÉ",5) &&
+        lv_advanced_keyboard_predictor_contains_utf8(predictor,u8"Straße",7),"UTF8 membership did not fold case/expansions");
+    Check(!lv_advanced_keyboard_predictor_contains_folded(predictor,"HELLO",5),"Already folded membership unexpectedly changed case");
+    Check(!lv_advanced_keyboard_predictor_contains_utf8(predictor,"\xc3",1) &&
+        !lv_advanced_keyboard_predictor_contains_utf8(predictor,nullptr,1) &&
+        !lv_advanced_keyboard_predictor_contains_folded(nullptr,"the",3) &&
+        !lv_advanced_keyboard_predictor_contains_folded(predictor,"the\0there",9),"Invalid membership input was accepted");
+    std::array<lv_advanced_keyboard_suggestion_t,4> choices{};
+    choices[3].length=123;choices[3].mass=456;
+    const auto count=lv_advanced_keyboard_predictor_correct_folded(predictor,"helo",4,nullptr,0,nullptr,0,choices.data(),99);
+    Check(count>=2 && count<=3 && Word(choices[0])=="hello" && choices[3].length==123 && choices[3].mass==456,
+        "Manual correction ranking/count/capacity guard changed");
+    Check(std::find_if(choices.begin(),choices.begin()+count,[](const auto& word){return Word(word)=="help";})!=choices.begin()+count,
+        "Manual correction list omitted an alternate edit candidate");
+    choices[1].length=123;
+    Check(lv_advanced_keyboard_predictor_correct_folded(predictor,"helo",4,nullptr,0,nullptr,0,choices.data(),1)==1 &&
+        choices[1].length==123,"Manual correction ignored output capacity");
+    Check(lv_advanced_keyboard_predictor_correct_folded(predictor,"teh",3,"in",2,"was",3,choices.data(),3)>0 &&
+        Word(choices[0])=="the","Contextual manual correction did not show the automatic candidate first");
+    lv_advanced_keyboard_suggestion_t automatic{};double confidence=0;
+    Check(lv_advanced_keyboard_predictor_autocorrect_folded(predictor,"teh",3,"in",2,"was",3,0.9,&automatic,&confidence) &&
+        Word(automatic)==Word(choices[0]) && confidence>=0.9,"High-confidence advertised correction disagreed with the automatic gate");
+    for(const char* token:{"","the","123","\xc3"})
+        Check(lv_advanced_keyboard_predictor_correct_folded(predictor,token,std::strlen(token),nullptr,0,nullptr,0,choices.data(),3)==0,
+            "Known/numeric/invalid token produced manual corrections");
+    Check(lv_advanced_keyboard_predictor_correct_folded(predictor,"helo",4,nullptr,0,nullptr,0,nullptr,3)==0 &&
+        lv_advanced_keyboard_predictor_correct_folded(predictor,"helo",4,nullptr,0,nullptr,0,choices.data(),0)==0 &&
+        lv_advanced_keyboard_predictor_correct_folded(predictor,nullptr,1,nullptr,0,nullptr,0,choices.data(),3)==0,
+        "Invalid manual-correction output/input was accepted");
+    query_allocations=0;count_allocations=true;
+    for(int i=0;i!=20;++i) {
+        lv_advanced_keyboard_predictor_contains_folded(predictor,"hello",5);
+        lv_advanced_keyboard_predictor_contains_utf8(predictor,u8"CAFÉ",5);
+        lv_advanced_keyboard_predictor_correct_folded(predictor,"helo",4,nullptr,0,nullptr,0,choices.data(),3);
+    }
+    count_allocations=false;
+    Check(query_allocations==0,"Spelling or manual correction allocated memory per query");
+}
 }
 int main()
 {
@@ -90,10 +147,11 @@ int main()
             Word(words[0])=="the" && Word(words[1])=="there" && Word(words[2])=="their","Trigram/bigram/unigram fallback order changed");
         Check(lv_advanced_keyboard_predictor_suggest_folded(borrowed.get(),"missing",7,nullptr,0,nullptr,0,words.data(),3)==0,"Unknown prefix yielded suggestions");
         Corrections(borrowed.get());Corrections(generated.get());
+        SpellingAndChoices(borrowed.get());SpellingAndChoices(generated.get());
         std::vector<uint8_t> unalignedTrie(trie.size()+1),unalignedIndex(indexSize+1);
         std::memcpy(unalignedTrie.data()+1,trie.data(),trie.size());std::memcpy(unalignedIndex.data()+1,index.get(),indexSize);
         Predictor unaligned(lv_advanced_keyboard_predictor_create_borrowed(unalignedTrie.data()+1,trie.size(),unalignedIndex.data()+1,indexSize));
-        Check(bool(unaligned),"Unaligned flash ranges failed");Corrections(unaligned.get());
+        Check(bool(unaligned),"Unaligned flash ranges failed");Corrections(unaligned.get());SpellingAndChoices(unaligned.get());
         for (size_t removed=1;removed<=4;++removed) {
             void* invalid=reinterpret_cast<void*>(1);size_t bytes=999;
             Check(!lv_advanced_keyboard_build_trie_index(trie.data(),trie.size()-removed,&invalid,&bytes) && !invalid && !bytes,"Truncated NGTR produced an index");

@@ -316,6 +316,12 @@ struct AutocorrectSearch {
     double original_score = 0;
     double runner_score = -std::numeric_limits<double>::infinity();
 
+    // Optional caller-owned ranking is used only for explicit user choices.
+    // Automatic correction retains its existing separate keep-word/margin gate.
+    Suggestion* ranked = nullptr;
+    std::size_t rank_limit = 0, rank_count = 0;
+    std::array<double, kSuggestionCount> rank_scores{};
+
     Model::Cursor lookup{};
 
     std::uint32_t FollowSpace(std::uint32_t node) const noexcept {
@@ -354,6 +360,21 @@ struct AutocorrectSearch {
         // It must not contribute exp(-inf - -inf) when the original is also
         // impossible, or it would poison later finite candidate confidence.
         if (!std::isfinite(score)) return;
+        if (ranked && word.size() <= kSuggestionBytes) {
+            std::size_t at = 0;
+            while (at < rank_count && (rank_scores[at] > score ||
+                (rank_scores[at] == score && !Utf16OrdinalLess(word, ranked[at].Word())))) ++at;
+            if (at < rank_limit) {
+                const auto last = std::min(rank_count, rank_limit - 1);
+                for (auto index = last; index > at; --index) {
+                    ranked[index] = ranked[index - 1]; rank_scores[index] = rank_scores[index - 1];
+                }
+                auto& output = ranked[at];
+                output = {}; output.length = static_cast<std::uint16_t>(word.size()); output.mass = count;
+                std::memcpy(output.text.data(), word.data(), word.size()); rank_scores[at] = score;
+                rank_count = std::min(rank_count + 1, rank_limit);
+            }
+        }
         if (score > best_score) {
             if (best_length) runner_score = std::max(runner_score, best_score);
             total_weight = total_weight * std::exp(best_score - score) + 1;
@@ -371,7 +392,7 @@ struct AutocorrectSearch {
     bool Run(std::string_view input, AutocorrectResult& result, std::string_view previous, std::string_view older) noexcept {
         result = {};
         previous_word = previous; older_word = older;
-        if (input.empty() || input.size() > sizeof(scratch.typed) || IsProtectedWord(input)) return false;
+        if (input.empty() || input.size() > sizeof(scratch.typed) || (!ranked && IsProtectedWord(input))) return false;
         std::memmove(scratch.typed, input.data(), input.size());
         typed = {scratch.typed, input.size()};
         int observed_count = 0;
@@ -396,6 +417,7 @@ struct AutocorrectSearch {
         Node exact{};
         const auto exact_id = model.FindPrefix(typed, Root::Unigrams);
         if (exact_id != Model::kNotFound && model.GetNode(exact_id, exact, false) && exact.terminal != 0) {
+            if (ranked) return false; // Spelling choices are for unknown words, regardless of grammar score.
             best_score = Score(typed, exact.terminal, 0);
             // Leave exact retained spellings to the user. Avoid replacing
             // one unless the scored model explicitly
@@ -508,6 +530,18 @@ bool BestAutocorrection(const Model& model, AutocorrectScratch& scratch, std::st
 bool BestAutocorrectionUtf8(const Model& model, AutocorrectScratch& scratch, std::string_view typed,
                             AutocorrectResult& result, std::string_view previous, std::string_view older) noexcept {
     return AutocorrectSearch{model, scratch, {}}.RunUtf8(typed, result, previous, older);
+}
+
+std::size_t SuggestCorrections(const Model& model, AutocorrectScratch& scratch,
+                              std::string_view typed, std::string_view previous,
+                              std::string_view older, Suggestion* output, std::size_t capacity) noexcept {
+    if (!output || !capacity) return 0;
+    AutocorrectSearch search{model, scratch, {}};
+    search.ranked = output;
+    search.rank_limit = std::min(capacity, kSuggestionCount);
+    AutocorrectResult ignored;
+    search.Run(typed, ignored, previous, older);
+    return search.rank_count;
 }
 
 #endif

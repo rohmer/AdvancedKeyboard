@@ -81,6 +81,9 @@ public:
     uint32_t FindChild(uint32_t node_index, uint8_t label, Cursor& lookup) const;
     uint32_t FollowFrom(uint32_t node_index, std::string_view suffix) const;
     uint32_t FindPrefix(std::string_view prefix, Root root = Root::Combined) const;
+    // A vocabulary hit must end on a retained unigram, not an interior
+    // compressed span or a terminal from the combined context tree.
+    bool ContainsWord(std::string_view folded_word) const;
 
 private:
     uint32_t FindChildAndRead(Node& current, uint8_t label) const;

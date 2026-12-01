@@ -31,6 +31,17 @@ bool lv_advanced_keyboard_validate_trie(const void* trie, size_t trie_size, cons
 size_t lv_advanced_keyboard_predictor_workspace_bytes(void);
 uint32_t lv_advanced_keyboard_predictor_node_count(const lv_advanced_keyboard_predictor_t* predictor);
 
+/* Exact retained unigram membership, including the terminal check when a word
+ * ends inside a compressed radix edge. Prefixes and context-only phrases are
+ * not dictionary words. The folded form preserves language-specific spelling;
+ * the UTF-8 convenience form uses the generator's standard Unicode case fold
+ * and accepts at most 256 folded bytes. Both reject empty tokens/invalid ranges
+ * and allocate no memory. They do not alter suggestion/autocorrect workspace. */
+bool lv_advanced_keyboard_predictor_contains_folded(const lv_advanced_keyboard_predictor_t* predictor,
+    const char* word, size_t word_size);
+bool lv_advanced_keyboard_predictor_contains_utf8(const lv_advanced_keyboard_predictor_t* predictor,
+    const char* word, size_t word_size);
+
 /* Produces an owned NGIX index. On failure outputs are reset to NULL/zero.
  * Temporary aggregation uses four bytes per v3 byte node, or eight bytes per
  * v4 physical edge plus two bytes per edge for scored probability bounds;
@@ -46,6 +57,16 @@ void lv_advanced_keyboard_free_trie_index(void* index);
  * case; the typing view applies the target's capitalization when displaying. */
 size_t lv_advanced_keyboard_predictor_suggest_folded(lv_advanced_keyboard_predictor_t* predictor,
     const char* prefix, size_t prefix_size, const char* previous, size_t previous_size,
+    const char* older, size_t older_size, lv_advanced_keyboard_suggestion_t* output, size_t capacity);
+
+/* Up to three ranked edit candidates for explicitly replacing a whole word.
+ * Tokens are already normalized for the selected model. Results may be tied,
+ * low confidence or require several edits; this list never authorizes automatic
+ * replacement. Use autocorrect_folded() below to determine whether the first
+ * candidate passes the automatic safety/confidence gate. Empty/known/numeric
+ * tokens have no correction list. No inference call allocates memory. */
+size_t lv_advanced_keyboard_predictor_correct_folded(lv_advanced_keyboard_predictor_t* predictor,
+    const char* typed, size_t typed_size, const char* previous, size_t previous_size,
     const char* older, size_t older_size, lv_advanced_keyboard_suggestion_t* output, size_t capacity);
 
 /* Folds UTF-8 tokens, scores keyboard-weighted edits and context, and returns a

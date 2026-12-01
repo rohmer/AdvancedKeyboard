@@ -63,6 +63,13 @@ void lv_advanced_keyboard_set_predictor(lv_obj_t* object, lv_advanced_keyboard_p
 lv_advanced_keyboard_predictor_t* lv_advanced_keyboard_get_predictor(lv_obj_t* object);
 void lv_advanced_keyboard_set_autocorrect(lv_obj_t* object, bool enabled);
 bool lv_advanced_keyboard_get_autocorrect(lv_obj_t* object);
+/* Optional dictionary spellchecking for every bound text field. Misspelled
+ * words are decorated during drawing; text and authored styles are unchanged.
+ * Disabled by default. Password/numeric fields and absent models are ignored. */
+void lv_advanced_keyboard_set_spellcheck(lv_obj_t* object, bool enabled);
+bool lv_advanced_keyboard_get_spellcheck(lv_obj_t* object);
+/* Default 0.90. A qualifying correction is emphasized in the suggestion row
+ * and accepted at a word boundary. Explicit caller thresholds are retained. */
 void lv_advanced_keyboard_set_autocorrect_threshold(lv_obj_t* object, double threshold);
 double lv_advanced_keyboard_get_autocorrect_threshold(lv_obj_t* object);
 /* These convenience operations affect only the current external target. */

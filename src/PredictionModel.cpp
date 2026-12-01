@@ -368,6 +368,15 @@ uint32_t Model::FindPrefix(std::string_view prefix, Root root) const
     return FollowFrom(static_cast<uint32_t>(root), prefix);
 }
 
+bool Model::ContainsWord(std::string_view folded_word) const
+{
+    if (folded_word.empty() || folded_word.find_first_of(" \t\r\n\0", 0, 5) != std::string_view::npos)
+        return false;
+    const auto id = FindPrefix(folded_word, Root::Unigrams);
+    Node node{};
+    return id != kNotFound && GetNode(id, node, false) && node.terminal != 0;
+}
+
 bool Model::Decode(Cursor& cursor, Node& out) const
 {
     if (cursor.node_index_ >= node_count_ || cursor.node_index_ >= cursor.next_child_ ||

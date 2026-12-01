@@ -57,6 +57,21 @@ add_executable(advanced_keyboard_c_consumer native/prediction/Consumer.c)
 set_target_properties(advanced_keyboard_c_consumer PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES LINKER_LANGUAGE CXX)
 target_link_libraries(advanced_keyboard_c_consumer PRIVATE advanced_keyboard_test_facade)
 add_test(NAME AdvancedKeyboardPublicC COMMAND advanced_keyboard_c_consumer)
+
+# These editing checks exercise the real LVGL textarea implementation. They
+# remain optional for headless engine/tool consumers without an LVGL target.
+if(TARGET AdvancedKeyboard::AdvancedKeyboard)
+    add_executable(advanced_keyboard_suggestion_text_tests native/widget/SuggestionText.cpp)
+    target_compile_features(advanced_keyboard_suggestion_text_tests PRIVATE cxx_std_17)
+    target_include_directories(advanced_keyboard_suggestion_text_tests PRIVATE "${keyboard_core}")
+    target_link_libraries(advanced_keyboard_suggestion_text_tests PRIVATE AdvancedKeyboard::AdvancedKeyboard)
+    if(MSVC)
+        target_compile_options(advanced_keyboard_suggestion_text_tests PRIVATE /utf-8 /EHsc)
+    endif()
+    add_test(NAME AdvancedKeyboardSuggestionText COMMAND advanced_keyboard_suggestion_text_tests)
+    set_tests_properties(AdvancedKeyboardSuggestionText PROPERTIES TIMEOUT 30 LABELS "widget;editing;unicode")
+endif()
+
 add_test(NAME AdvancedKeyboardBundledModels COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_LIST_DIR}/python" -p test_bundled_models.py -v)
 set_tests_properties(AdvancedKeyboardBundledModels PROPERTIES TIMEOUT 90 LABELS "prediction;bundled;radix")

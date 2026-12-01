@@ -7,7 +7,7 @@ namespace KeyboardSimulator;
 
 internal sealed class KeyboardPreview : Control, IMessageFilter
 {
-    public const decimal DefaultAutocorrectThreshold = 0.3m;
+    public const decimal DefaultAutocorrectThreshold = 0.9m;
     private const int VariantHoldMilliseconds = 1000;
 
     private static readonly Color ScreenColor = Color.FromArgb(247, 249, 252);

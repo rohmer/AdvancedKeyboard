@@ -26,6 +26,7 @@ struct SuggestionSlot {
     lv_obj_t* label = nullptr;
     std::array<char, kSuggestionBytes + 1> word{};
     std::size_t length = 0;
+    bool preferred = false;
 };
 
 struct TypingView {
@@ -42,6 +43,8 @@ struct TypingView {
     lv_timer_t* timer = nullptr;
     SuggestionLookup lookup = nullptr;
     void* context = nullptr;
+    CorrectionLookup corrections = nullptr;
+    void* correction_context = nullptr;
     WordBoundaryHandler boundary = nullptr;
     void* boundary_context = nullptr;
     DismissHandler dismiss = nullptr;
@@ -168,9 +171,13 @@ void layout(TypingView& view, std::int32_t width, std::int32_t height)
     lv_obj_set_size(view.close, close_width, bar_height);
 }
 
-void show_slot(SuggestionSlot& slot, std::size_t length)
+void show_slot(SuggestionSlot& slot, std::size_t length, bool preferred = false)
 {
     slot.length = length;
+    if (slot.preferred != (preferred && length)) {
+        slot.preferred = preferred && length;
+        lv_obj_invalidate(slot.label);
+    }
     if (length != 0) {
         lv_label_set_text(slot.label, slot.word.data());
         lv_obj_remove_state(slot.button, LV_STATE_DISABLED);
@@ -180,6 +187,20 @@ void show_slot(SuggestionSlot& slot, std::size_t length)
         lv_obj_set_clickable(slot.button, false);
         lv_obj_add_state(slot.button, LV_STATE_DISABLED);
     }
+}
+
+void draw_preferred(lv_event_t* event)
+{
+    const auto& slot = *static_cast<SuggestionSlot*>(lv_event_get_user_data(event));
+    if (!slot.preferred || !slot.length) return;
+    // Synthetic emboldening uses the actual authored/script font on every
+    // renderer, without shipping a second copy of each language font.
+    lv_draw_label_dsc_t descriptor; lv_draw_label_dsc_init(&descriptor);
+    lv_obj_init_draw_label_dsc(slot.label, LV_PART_MAIN, &descriptor);
+    descriptor.text = lv_label_get_text(slot.label);
+    lv_area_t area{}; lv_obj_get_content_coords(slot.label, &area);
+    ++area.x1; ++area.x2;
+    lv_draw_label(lv_event_get_layer(event), &descriptor, &area);
 }
 
 void clear(TypingView& view)
@@ -270,14 +291,33 @@ void refresh(lv_timer_t* timer)
     if (prediction::PrepareKeyboardQuery(input.previous, previous_buffer.data(), previous_buffer.size(), previous, language, true)) {
         (void)prediction::PrepareKeyboardQuery(input.older, older_buffer.data(), older_buffer.size(), older, language, true);
     }
-    const auto count = std::min(view.lookup(view.context, prefix, previous, older, view.suggestions.data()),
-                                kSuggestionCount);
+    auto count = std::min(view.lookup(view.context, prefix, previous, older, view.suggestions.data()), kSuggestionCount);
+    bool preferred = false, correction_list = false;
+    const auto word = input.text.substr(input.start, input.end - input.start);
+    std::array<char, kSuggestionBytes + 1> word_buffer{};
+    std::string_view folded_word;
+    if (view.corrections && !word.empty() &&
+        prediction::PrepareKeyboardQuery(word, word_buffer.data(), word_buffer.size(), folded_word, language, true)) {
+        std::array<prediction::Suggestion, kSuggestionCount> corrections{};
+        const auto corrected = (std::min)(kSuggestionCount, view.corrections(view.correction_context,
+            folded_word, previous, older, corrections.data(), preferred));
+        // A space in the middle of an existing word remains a literal split;
+        // only an end-of-word candidate can be advertised as space-to-accept.
+        preferred = preferred && input.prefix.size() == word.size();
+        if (corrected && (preferred || input.prefix.size() < word.size() || !count)) {
+            view.suggestions = corrections; count = corrected; correction_list = true;
+        }
+        else preferred = false;
+    }
+    auto display_input = input;
+    if (correction_list) display_input.prefix = word;
     for (std::size_t index = 0; index < kSuggestionCount; ++index) {
         auto& slot = view.slots[index];
         const auto& suggestion = view.suggestions[index];
         if (index < count && suggestion.length <= suggestion.text.size()) {
-            auto length = listed ? detail::display_suggestion(input, suggestion.Word(), slot.word.data(), slot.word.size(), prefix)
-                                 : detail::display_suggestion(input, suggestion.Word(), slot.word.data(), slot.word.size());
+            auto length = correction_list ? detail::display_suggestion(display_input, suggestion.Word(), slot.word.data(), slot.word.size(), folded_word)
+                : listed ? detail::display_suggestion(input, suggestion.Word(), slot.word.data(), slot.word.size(), prefix)
+                         : detail::display_suggestion(input, suggestion.Word(), slot.word.data(), slot.word.size());
             const auto mode = keyboard_input_mode(view.keyboard);
             if(mode != LV_ADVANCED_KEYBOARD_INPUT_ALPHANUMERIC && length) {
                 std::array<char, kSuggestionBytes + 1> normalized{};
@@ -285,7 +325,7 @@ void refresh(lv_timer_t* timer)
                 if(length >= normalized.size()) length = 0;
                 else std::memcpy(slot.word.data(), normalized.data(), length + 1);
             }
-            show_slot(slot, length);
+            show_slot(slot, length, preferred && index == 0);
         } else {
             show_slot(slot, 0);
         }
@@ -475,8 +515,10 @@ void on_suggestion(lv_event_t* event)
     // Accepting the word emits a text edit event and clears the current suggestions.
     const auto word = slot->word;
     auto* keyboard = view.keyboard;
-    if (detail::accept_suggestion(view.editor, detail::capture_suggestion_text(view.editor, han_tokens(view)),
-                                  {word.data(), slot->length}, true, han_tokens(view)) && lv_obj_is_in_widget_tree(keyboard)) {
+    const auto input = detail::capture_suggestion_text(view.editor, han_tokens(view));
+    const bool at_word_end = input.prefix.size() == input.end - input.start;
+    if (detail::accept_suggestion(view.editor, input,
+                                  {word.data(), slot->length}, at_word_end, han_tokens(view)) && lv_obj_is_in_widget_tree(keyboard)) {
         commit_en_us_keyboard_text(keyboard);
     }
 }
@@ -598,6 +640,9 @@ lv_obj_t* create_typing_view(lv_obj_t* parent, std::int32_t width, std::int32_t 
             return nullptr;
         }
         slot.label = lv_obj_get_child(slot.button, 0);
+        if (!lv_obj_add_event_cb(slot.label, draw_preferred, LV_EVENT_DRAW_POST, &slot)) {
+            lv_obj_delete(root); return nullptr;
+        }
         lv_obj_set_height(slot.label, lv_font_get_line_height(font));
         lv_label_set_long_mode(slot.label, LV_LABEL_LONG_MODE_DOTS);
         show_slot(slot, 0);
@@ -775,6 +820,14 @@ void set_typing_view_lookup(lv_obj_t* root, SuggestionLookup lookup, void* conte
         refresh(view->timer);
         return;
     }
+}
+
+void set_typing_view_correction_lookup(lv_obj_t* root, CorrectionLookup lookup, void* context)
+{
+    auto* view = data(root); if (!view) return;
+    view->corrections = lookup; view->correction_context = context;
+    view->dirty = true;
+    if (view->timer) refresh(view->timer);
 }
 
 void set_typing_view_word_boundary_handler(lv_obj_t* root, WordBoundaryHandler handler, void* context)
