@@ -87,7 +87,7 @@ def write_file_macros(payload: Path, records: list[dict], target: Path) -> None:
         folder = relative.parent.as_posix()
         suffix = "" if folder == "." else "\\" + folder.replace("/", "\\")
         lines.append('  SetOutPath "$INSTDIR' + suffix.replace('$', '$$') + '"')
-        lines.append("  File /oname=" + nsi_quote(relative.name) + " " + nsi_quote(str(payload / name)))
+        lines.append("  File " + nsi_quote("/oname=" + relative.name) + " " + nsi_quote(str(payload / name)))
         for parent in relative.parents:
             if parent.as_posix() != ".":
                 directories.add(parent.as_posix())

@@ -29,6 +29,7 @@ class WorkbenchPackagingTests(unittest.TestCase):
         PACKAGE.write_file_macros(payload, records, target)
         text = target.read_text(encoding="utf-8")
         self.assertEqual(len(records), 2)
+        self.assertIn('File "/oname=application.exe"', text)
         self.assertIn('Delete "$INSTDIR\\application.exe"', text)
         self.assertIn('Delete "$INSTDIR\\data\\nested\\file $$ literal.txt"', text)
         self.assertIn('Delete "$INSTDIR\\install-manifest.json"', text)
