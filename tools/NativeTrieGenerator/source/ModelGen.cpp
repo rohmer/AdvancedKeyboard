@@ -69,19 +69,27 @@ int ModelGenMain(int argc, char** argv) {
 #endif
         for (const auto& candidate : candidates)
             if (fs::is_directory(candidate)) { options.wordListDirectory = candidate; break; }
+        std::vector<fs::path> offensiveCandidates = {directory / "language-models/offensive", directory / "offensive"};
+#ifdef __APPLE__
+        if (directory.filename() == "MacOS" && directory.parent_path().filename() == "Contents")
+            offensiveCandidates.insert(offensiveCandidates.begin(), directory.parent_path() / "Resources/language-models/offensive");
+#endif
+        for (const auto& candidate : offensiveCandidates)
+            if (fs::is_directory(candidate)) { options.offensiveWordListDirectory = candidate; break; }
         bool inputs = false;
         for (int index = 1; index < argc; ++index) {
             const std::string flag = argv[index];
             if (inputs || flag.empty() || flag.front() != '-') { options.inputs.push_back(fs::u8path(flag)); continue; }
             if (flag == "--") { inputs = true; continue; }
             if (flag == "--capabilities") {
-                std::cout << "{\"version\":1,\"formats\":[\"legacy\",\"compact\",\"radix\"],\"smoothing\":[\"counts\",\"modified-kn\"],\"memoryBudget\":true,\"batchProfiles\":true}\n";
+                std::cout << "{\"version\":1,\"formats\":[\"legacy\",\"compact\",\"radix\"],\"smoothing\":[\"counts\",\"modified-kn\"],\"memoryBudget\":true,\"batchProfiles\":true,\"offensiveFiltering\":true}\n";
                 return 0;
             }
             if (flag == "--help" || flag == "-h") {
-                std::cout << "UICreatorModelGen --trie-output FILE [--language en|es|fr|de|el|ar|hi|zh|bn|id|ur|ru] [--trie-size BYTES] [--workers N] [--memory-mib N] [--format radix|compact|legacy] [--smoothing modified-kn|counts] [--profile-sizes BYTES,BYTES] [--low-memory] [--compact] [--no-cache] -- CORPUS...\n"; return 0;
+                std::cout << "UICreatorModelGen --trie-output FILE [--language en|es|fr|de|el|ar|hi|zh|bn|id|ur|ru] [--trie-size BYTES] [--workers N] [--memory-mib N] [--format radix|compact|legacy] [--smoothing modified-kn|counts] [--profile-sizes BYTES,BYTES] [--low-memory] [--compact] [--no-cache] [--keep-offensive-words] [--offensive-wordlists DIR] -- CORPUS...\n"; return 0;
             }
             if (flag == "--no-subdirectories") { options.recursive = false; continue; }
+            if (flag == "--keep-offensive-words") { options.removeOffensiveWords = false; continue; }
             if (flag == "--no-cache") { options.useCache = false; continue; }
             if (flag == "--no-training-cache") { options.useTrainingCache = false; continue; }
             if (flag == "--no-wordlist" || flag == "--no-word-list") { options.useWordList = false; continue; }
@@ -114,6 +122,7 @@ int ModelGenMain(int argc, char** argv) {
             else if (flag == "--bigrams") options.limits[1] = Number(value, flag);
             else if (flag == "--trigrams") options.limits[2] = Number(value, flag);
             else if (flag == "--chunk-entries") { const auto count = Number(value, flag); if (count > SIZE_MAX) throw std::invalid_argument("Count chunk exceeds this platform's address space"); options.chunkEntries = std::size_t(count); }
+            else if (flag == "--offensive-wordlists") options.offensiveWordListDirectory = fs::u8path(value);
             else if (flag == "--wordlist-dir") options.wordListDirectory = fs::u8path(value);
             else if (flag == "--word-list" || flag == "--wordlist") options.wordListPath = fs::u8path(value);
             else if (flag == "--cache-directory" || flag == "--cache-dir") options.cacheDirectory = fs::u8path(value);

@@ -6,7 +6,8 @@ internal sealed record UiSettings(
     string[] Directories, string Output, string MaximumBytes, string Unigrams, string Bigrams, string Trigrams,
     int Workers, bool Cache, bool LowMemory, bool Compact = false, string Language = "en",
     bool IncludeSubdirectories = true, string? Format = null, string? Smoothing = null,
-    int MemoryMiB = 512, string ProfileSizes = "", int Version = 2);
+    int MemoryMiB = 512, string ProfileSizes = "", int Version = 2,
+    bool RemoveOffensiveWords = true);
 
 internal sealed class UiSettingsStore(string? path = null)
 {

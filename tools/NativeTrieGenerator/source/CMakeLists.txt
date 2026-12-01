@@ -29,3 +29,23 @@ endforeach()
 add_custom_command(TARGET UICreatorModelGen POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_LIST_DIR}/wordlists"
         "$<TARGET_FILE_DIR:UICreatorModelGen>/wordlists" VERBATIM)
+
+# Authored release assets are version-controlled, independently of local corpora
+# and dataset drafts. Reject incomplete source packages before creating tools
+# whose default-enabled filter would otherwise fail only after installation.
+set(offensive_asset_directory "${advanced_keyboard_root}/tools/wordlists/offensive")
+set(offensive_asset_files README.md manifest.json sources-ar-hi-bn-ur.json
+    sources-europe.json sources-zh-id-ru-el.json)
+foreach(language ar bn de el en es fr hi id it pt ru ur zh)
+    list(APPEND offensive_asset_files "${language}.txt")
+endforeach()
+foreach(asset IN LISTS offensive_asset_files)
+    if(NOT EXISTS "${offensive_asset_directory}/${asset}")
+        message(FATAL_ERROR "Required authored offensive-word asset is missing: ${offensive_asset_directory}/${asset}. Restore tools/wordlists/offensive from the AdvancedKeyboard source release.")
+    endif()
+endforeach()
+# Always run so list edits are staged even when the helper does not relink.
+add_custom_target(UICreatorOffensiveWordAssets
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${offensive_asset_directory}"
+        "$<TARGET_FILE_DIR:UICreatorModelGen>/language-models/offensive" VERBATIM)
+add_dependencies(UICreatorModelGen UICreatorOffensiveWordAssets)

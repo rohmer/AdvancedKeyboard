@@ -52,6 +52,8 @@ template<class Action> void Reject(Action action, const std::string& scenario) {
 }
 LanguageModels::Options Base(const fs::path& fixture, const fs::path& work, const std::string& name) {
     LanguageModels::Options options;
+    // Preserve the original byte fixtures; offensive filtering has its own cases.
+    options.removeOffensiveWords = false;
     options.inputs = {fixture / "ascii.txt"};
     options.trieOutput = work / (name + ".ngtr"); options.jsonOutput = work / (name + ".json");
     options.maximumBytes.reset(); options.useWordList = false; options.useCache = false;

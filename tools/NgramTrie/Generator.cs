@@ -12,6 +12,17 @@ public static class Generator
         var progress = new Progress(report, cancellation);
         progress.Begin("Finding corpus files", 0, 0, 1);
         var files = Corpus.FindFiles(options.Inputs, options.SingleFile, options.IncludeSubdirectories);
+        progress.Begin("Loading offensive-word list", 0, 0, 1);
+        var offensive = OffensiveWords.For(options);
+        string? offensiveDirectory = OffensiveWords.FindDirectory(options);
+        if (offensiveDirectory is not null)
+        {
+            foreach (string? destination in new[] { options.TrieOutput, options.JsonOutput })
+                if (destination is not null && OffensiveWords.ContainsPath(offensiveDirectory, destination))
+                    throw new ArgumentException("Output files must not overwrite offensive-word lists or their metadata.");
+            files.RemoveAll(path => OffensiveWords.ContainsPath(offensiveDirectory, path));
+            if (files.Count == 0) throw new ArgumentException("Provide corpus text outside the offensive-word list directory.");
+        }
         if (options.TrieOutput is { } binary && files.Contains(binary, Program.PathComparer) ||
             options.JsonOutput is { } json && files.Contains(json, Program.PathComparer))
             throw new ArgumentException("Output files must be different from the corpus files.");
@@ -28,8 +39,8 @@ public static class Generator
 
         progress.Begin("Counting n-grams", 0, 70, files.Sum(path => new FileInfo(path).Length));
         var (selected, totals, trie) = options.LowMemory
-            ? DiskCounts.Select(files, options, progress)
-            : Model.Select(Corpus.Count(files, options, progress), options, progress);
+            ? DiskCounts.Select(files, options, progress, offensive)
+            : Model.Select(Corpus.Count(files, options, progress, offensive), options, progress);
         if (options.TrieOutput is { } triePath)
             Program.AtomicWrite(triePath, stream => trie!.Write(stream, progress), cancellation);
         if (options.JsonOutput is { } jsonPath)

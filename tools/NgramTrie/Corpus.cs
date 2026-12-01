@@ -57,7 +57,7 @@ internal static class Corpus
         return paths;
     }
 
-    public static Counts Count(List<string> paths, Options options, Progress progress)
+    public static Counts Count(List<string> paths, Options options, Progress progress, OffensiveWords? offensive = null)
     {
         var wordList = WordList.For(options);
         var enabled = options.Limits.Select(limit => limit != 0).ToArray();
@@ -83,11 +83,11 @@ internal static class Corpus
             string? cachePath = null;
             if (options.CacheDirectory is not null)
             {
-                cachePath = Path.Combine(options.CacheDirectory, CacheKey(path, wordList, options.Language) + ".grams.gz");
+                cachePath = Path.Combine(options.CacheDirectory, CacheKey(path, wordList, options.Language, offensive) + ".grams.gz");
                 cached = ReadCache(cachePath, signature, enabled, Report);
             }
 
-            var counts = cached ?? CountFile(path, cachePath is null ? enabled : allOrders, wordList, lineWorkers, Report, progress.Cancellation, options.Language);
+            var counts = cached ?? CountFile(path, cachePath is null ? enabled : allOrders, wordList, lineWorkers, Report, progress.Cancellation, options.Language, offensive);
             if (Signature.For(path) != signature) throw new IOException($"Corpus file changed while processing: {path}");
             if (cached is null && cachePath is not null) WriteCache(cachePath, signature, counts, progress.Cancellation);
             for (int order = 0; order < enabled.Length; order++)
@@ -102,22 +102,23 @@ internal static class Corpus
         return combined ?? new Counts();
     }
 
-    internal static string CacheKey(string path, WordList? wordList, string language = "en")
+    internal static string CacheKey(string path, WordList? wordList, string language = "en", OffensiveWords? offensive = null)
     {
         string key = OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path;
         if (wordList is not null) key = $"{wordList.CacheIdentity}\0{key}";
         if (WordNormalization.UsesUnicodeTokens(language)) key = $"unicode-nfc-tokens-v1:{language}\0{key}";
+        if (offensive is not null) key = $"{offensive.CacheIdentity}\0{key}";
         return Convert.ToHexString(SHA256.HashData(Utf8.GetBytes(key)));
     }
 
     private static Counts CountFile(string path, bool[] enabled, WordList? wordList, int workers, Action<long> progress,
-        CancellationToken cancellation, string language)
+        CancellationToken cancellation, string language, OffensiveWords? offensive)
     {
         var result = new Counts();
         var mergeLock = new object();
         if (workers == 1)
         {
-            foreach (var batch in ReadBatches(path, progress, cancellation)) CountLines(batch, result, enabled, wordList, language);
+            foreach (var batch in ReadBatches(path, progress, cancellation)) CountLines(batch, result, enabled, wordList, language, offensive);
         }
         else
         {
@@ -125,7 +126,7 @@ internal static class Corpus
             Parallel.ForEach(batches, new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = cancellation },
                 () => new Counts(), (batch, _, local) =>
                 {
-                    CountLines(batch, local, enabled, wordList, language);
+                    CountLines(batch, local, enabled, wordList, language, offensive);
                     return local;
                 }, local => { lock (mergeLock) result.Merge(local); });
         }
@@ -174,8 +175,66 @@ internal static class Corpus
         return new StreamReader(stream, encoding, detectEncodingFromByteOrderMarks: false, bufferSize: 65536, leaveOpen: true);
     }
 
-    internal static void CountLines(IEnumerable<string> batch, Counts counts, bool[] enabled, WordList? wordList, string language = "en")
+    // Tokenize before vocabulary admission so a phrase can also contain a word
+    // absent from the allowlist. Use the language's own normalization profile.
+    internal static IEnumerable<string?> TokenizeLine(string line, WordList? wordList, string language)
     {
+        if (WordNormalization.UsesUnicodeTokens(language))
+        {
+            foreach (var token in WordNormalization.UnicodeTokens(line, language)) yield return token;
+            yield break;
+        }
+        bool ascii = Ascii.IsValid(line), listed = WordNormalization.UsesListedSpelling(language);
+        string text = ascii ? line.ToLowerInvariant() : wordList?.NormalizeLine(line) ?? WordNormalization.PrepareText(line, language);
+        int index = 0;
+        while (index < text.Length)
+        {
+            int width = WordWidth(text, index, ascii);
+            if (width == 0)
+            {
+                if (text[index] == '.') yield return null;
+                index += char.IsHighSurrogate(text[index]) ? 2 : 1;
+                continue;
+            }
+            int start = index;
+            do
+            {
+                index += width;
+                width = WordWidth(text, index, ascii, includeMarks: listed);
+                if (width == 0 && index < text.Length && text[index] is '\'' or '’')
+                {
+                    width = WordWidth(text, index + 1, ascii);
+                    if (width > 0) index++;
+                }
+            } while (width > 0);
+            yield return text[start..index];
+        }
+    }
+
+    internal static void CountLines(IEnumerable<string> batch, Counts counts, bool[] enabled, WordList? wordList, string language = "en", OffensiveWords? offensive = null)
+    {
+        if (offensive is not null)
+        {
+            foreach (string line in batch)
+            {
+                string? previous = null, older = null;
+                foreach (string? candidate in offensive.Filter(TokenizeLine(line, wordList, language)))
+                {
+                    if (candidate is null) { previous = older = null; continue; }
+                    string token = candidate;
+                    if (wordList is not null)
+                    {
+                        if (!wordList.TryGetWord(token, out string? accepted)) { previous = older = null; continue; }
+                        token = accepted;
+                    }
+                    if (enabled[0]) Counts.Increment(counts.Orders[0], new Gram(token));
+                    if (enabled[1] && previous is not null) Counts.Increment(counts.Orders[1], new Gram(previous, token));
+                    if (enabled[2] && older is not null) Counts.Increment(counts.Orders[2], new Gram(older, previous, token));
+                    older = previous; previous = token;
+                }
+            }
+            return;
+        }
         if (WordNormalization.UsesUnicodeTokens(language))
         {
             foreach (string line in batch)

@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "created": "2026-12-01",
+  "format": {
+    "encoding": "UTF-8 without BOM",
+    "normalization": "NFC",
+    "line_format": "one literal word or phrase per line",
+    "ordering": "Unicode ordinal",
+    "case": "natural lowercase spelling",
+    "matching": "Data only; no substring, stemming, transliteration or normalization rules are implemented by these files."
+  },
+  "reference_attribution": {
+    "attribution": "Wiktionary contributors; selected lexical spellings and register checks, accessed 2026-12-01. No definitions were copied.",
+    "license": "CC-BY-SA-4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "license_scope": "Wiktionary-derived selection in these four seed files. Other references were consulted for spelling, register and Romanized usage; their prose was not copied.",
+    "changes": "Manual selection, exclusion of ambiguous neutral entries, limited orthographic and Romanized variants, optional Arabic-script vowel marks omitted in selected headwords, NFC normalization and ordinal sorting."
+  },
+  "languages": {
+    "ar": {
+      "name": "Arabic",
+      "authoring_method": "reviewed seed vocabulary",
+      "review_status": "Not native-speaker verified",
+      "references": [
+        "https://en.wiktionary.org/wiki/Category:Arabic_vulgarities",
+        "https://en.wiktionary.org/wiki/Category:Egyptian_Arabic_vulgarities",
+        "https://en.wiktionary.org/wiki/Category:Hijazi_Arabic_vulgarities",
+        "https://en.wiktionary.org/wiki/Category:Moroccan_Arabic_vulgarities",
+        "https://en.wiktionary.org/wiki/كس_أمك",
+        "https://en.wiktionary.org/wiki/كس_أختك",
+        "https://en.wiktionary.org/wiki/كس",
+        "https://en.wiktionary.org/wiki/خرا",
+        "https://en.wiktionary.org/wiki/ناك",
+        "https://en.wiktionary.org/wiki/نيك",
+        "https://en.wiktionary.org/wiki/go_fuck_oneself",
+        "https://www.guernicamag.com/angela-boskovitch-expressions-of-emotion/",
+        "https://journals.unibuc.ro/index.php/roar/ro/article/download/1862/1979",
+        "https://www.icfj.org/sites/default/files/2023-04/Ghada_ICFJ_Case%20Study.pdf",
+        "https://media.neliti.com/media/publications/589415-taboo-language-in-bahraini-arabic-99b6f9d6.pdf"
+      ],
+      "coverage": "Small cross-dialect seed, especially Egyptian and Levantine expressions, with some broadly used vulgar vocabulary. Three attested Romanized forms are included. This does not cover all Arabic dialects, inflections or Arabizi spellings.",
+      "context": "Vulgar anatomy slang is distinguished from neutral medical vocabulary. Ordinary animal names, religious or ethnic identities, neutral gender/sex terms and words with primarily neutral senses were excluded. Hamza, optional vowel-mark and spacing variants remain distinct literals; do not assume they are exhaustive.",
+      "file": "ar.txt",
+      "entry_count": 26
+    },
+    "hi": {
+      "name": "Hindi",
+      "authoring_method": "reviewed seed vocabulary",
+      "review_status": "Not native-speaker verified",
+      "references": [
+        "https://en.wiktionary.org/wiki/Category:Hindi_vulgarities",
+        "https://en.wiktionary.org/wiki/चूतिया",
+        "https://en.wiktionary.org/wiki/बिरादरचोद",
+        "https://en.wiktionary.org/wiki/चूतिया_काटना",
+        "https://en.wikipedia.org/wiki/Hindustani_profanity",
+        "https://hi.wiktionary.org/wiki/madarchod"
+      ],
+      "coverage": "Hindustani profanity and strong insults in Devanagari, with selected attested Romanized variants. Regional dialects, gendered inflections and obfuscated chat spellings are not comprehensively covered.",
+      "context": "No broad identity labels or neutral anatomical terminology. Ambiguous kinship terms, ordinary animal names and common neutral verbs were excluded even when a vulgar category contained them. Vulgar slang and fixed insulting phrases were retained. Short ambiguous Latin abbreviations such as bc and mc were excluded.",
+      "file": "hi.txt",
+      "entry_count": 53
+    },
+    "bn": {
+      "name": "Bengali",
+      "authoring_method": "reviewed seed vocabulary",
+      "review_status": "Not native-speaker verified",
+      "references": [
+        "https://en.wiktionary.org/wiki/Category:Bengali_vulgarities",
+        "https://en.wiktionary.org/wiki/বোকাচোদা",
+        "https://en.wiktionary.org/wiki/খানকি",
+        "https://en.wiktionary.org/wiki/মাগী",
+        "https://en.wiktionary.org/wiki/গাণ্ডু",
+        "https://en.wiktionary.org/wiki/চোদা"
+      ],
+      "coverage": "Limited Bengali-script seed with several dictionary-attested spelling alternatives and one attested Romanized form. Bangladesh and West Bengal usage varies; inflections, dialects and Romanized chat vocabulary need further review.",
+      "context": "Ordinary words meaning wealth, hair, actress and sex-worker occupation were excluded rather than treating a category as a blanket block list. Vulgar slang, strong insults and an attested fixed insulting phrase were retained. Some retained derogatory words can occur in quotations, historical discussion or other non-abusive contexts.",
+      "file": "bn.txt",
+      "entry_count": 26
+    },
+    "ur": {
+      "name": "Urdu",
+      "authoring_method": "reviewed seed vocabulary",
+      "review_status": "Not native-speaker verified",
+      "references": [
+        "https://en.wiktionary.org/wiki/Category:Urdu_vulgarities",
+        "https://en.wiktionary.org/wiki/Category:Urdu_derogatory_terms",
+        "https://en.wiktionary.org/wiki/بہن_چود",
+        "https://en.wiktionary.org/wiki/کمینہ",
+        "https://en.wiktionary.org/wiki/चूतिया",
+        "https://en.wiktionary.org/wiki/बिरादरचोद",
+        "https://rekhtadictionary.com/meaning-of-maadarchod?keyword=مادَر&lang=ur",
+        "https://en.wikipedia.org/wiki/Hindustani_profanity"
+      ],
+      "coverage": "Small Perso-Arabic-script Hindustani seed and six Romanized forms. Optional dictionary vowel marks are not retained in these common unvowelled spellings. Urdu yeh/kaf forms are preserved. Regional, inflectional and Roman-Urdu variants remain incomplete.",
+      "context": "Neutral kinship, animal, religion, ethnicity and gender-identity labels were excluded, as were suspicious machine-translated candidates. Vulgar slang and strong insulting phrases were selected rather than copying the category wholesale. Shared Hindi/Urdu insults do not imply all speakers use them identically.",
+      "file": "ur.txt",
+      "entry_count": 28
+    }
+  }
+}

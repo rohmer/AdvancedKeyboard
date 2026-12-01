@@ -43,6 +43,7 @@ int main(int argc, char** argv) {
         for(int i=0;i<100;++i) corpus += "the cat sat on the mat. the dog ran down the road. the caterpillar crawled along the road.\n";
         Write(input,corpus);
         LanguageModels::Options options;options.inputs={input};options.useWordList=false;options.workers=4;
+        options.removeOffensiveWords=false; // Original codec/training parity fixtures.
         options.memoryBytes=32ull*1024*1024;options.chunkEntries=7;options.lowMemory=true;options.useCache=true;
         options.cacheDirectory=work/"cache";options.scratchDirectory=work/"scratch";
         options.format=LanguageModels::ModelFormat::Radix;options.maximumBytes=4096;options.profileSizes={2048,4096,2048};

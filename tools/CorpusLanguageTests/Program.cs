@@ -57,7 +57,7 @@ internal static class Program
         }
     }
     private static string[] Arguments(string input, string prefix, string language, params string[] extra) =>
-        ["--file", input, "--trie-output", prefix + ".ngtr", "--output", prefix + ".json", "--language", language, "--compact", "--no-cache", .. extra];
+        ["--file", input, "--trie-output", prefix + ".ngtr", "--output", prefix + ".json", "--language", language, "--compact", "--no-cache", "--keep-offensive-words", .. extra];
     private static void GoldenCases()
     {
         string fixtures = Path.Combine(root, "tests", "fixtures", "language-models");
@@ -112,6 +112,8 @@ internal static class Program
     private static void Forms()
     {
         using var form = new GeneratorForm(new UiSettingsStore(Path.Combine(work, "ui-settings.json")));
+        Check(Controls(form).OfType<CheckBox>().Single(value => value.Text == "Remove offensive words").Checked,
+            "New generator did not enable offensive-word removal by default");
         var formats = Controls(form).OfType<ComboBox>().Single(value => value.Items.Contains("Compressed radix (NGTR v4)"));
         var scoring = Controls(form).OfType<ComboBox>().Single(value => value.Items.Contains("Modified Kneser-Ney"));
         var profiles = Controls(form).OfType<TextBox>().Single(value => value.PlaceholderText.Contains("16384, 262144"));
@@ -127,6 +129,9 @@ internal static class Program
         string oldSettings = Path.Combine(work, "ui-settings-old.json");
         Write(oldSettings, "{\"Directories\":[],\"Output\":\"old.ngtr\",\"MaximumBytes\":\"16384\",\"Unigrams\":\"\",\"Bigrams\":\"\",\"Trigrams\":\"\",\"Workers\":2,\"Cache\":true,\"LowMemory\":true,\"Compact\":true,\"Language\":\"fr\"}");
         using var migrated = new GeneratorForm(new UiSettingsStore(oldSettings));
+        Check(Controls(migrated).OfType<CheckBox>().Single(value => value.Text == "Remove offensive words").Checked &&
+            new UiSettingsStore(oldSettings).Load()!.RemoveOffensiveWords,
+            "Settings created before offensive-word removal did not retain the checked default");
         Check(Controls(migrated).OfType<ComboBox>().Single(value => value.Items.Contains("Compact (NGTR v3)")).SelectedIndex == 1 &&
             Controls(migrated).OfType<ComboBox>().Single(value => value.Items.Contains("Counts")).SelectedIndex == 1,
             "Existing compact-count settings changed their output semantics");
@@ -136,6 +141,18 @@ internal static class Program
         var saved = store.Load();
         Check(saved is { Format: "radix", Smoothing: "modified-kn", MemoryMiB: 256, ProfileSizes: "4096,8192", Version: 2 },
             "New generator settings did not round trip");
+        Check(saved!.RemoveOffensiveWords, "Default offensive-word removal did not round trip");
+        store.Save(saved with { RemoveOffensiveWords = false });
+        using var unfiltered = new GeneratorForm(store);
+        Check(!store.Load()!.RemoveOffensiveWords &&
+            !Controls(unfiltered).OfType<CheckBox>().Single(value => value.Text == "Remove offensive words").Checked,
+            "Disabling offensive-word removal did not persist in generator settings");
+        string? offensiveLists = GenerationBackend.FindOffensiveWordLists("en");
+        Check(offensiveLists is not null && File.Exists(Path.Combine(offensiveLists, "en.txt")) &&
+            File.Exists(Path.Combine(AppContext.BaseDirectory, "language-models", "offensive", "sources-ar-hi-bn-ur.json")),
+            "Generator output did not include offensive-word lists and source notices");
+        Check(GenerationBackend.FindOffensiveWordLists("unsupported-language") is null,
+            "Missing language was silently accepted for offensive-word filtering");
         foreach (var item in Cases)
         {
             string file = Path.Combine(work, item.Code + ".txt");
@@ -209,6 +226,20 @@ internal static class Program
             string prefix = Path.Combine(work, "managed-backend");
             string input = Path.Combine(root, "tests", "fixtures", "language-models", "ascii.txt");
             await GenerationBackend.GenerateAsync(Arguments(input, prefix, "en", "--no-wordlist"), null, CancellationToken.None);
+            string staleHelper = Path.Combine(AppContext.BaseDirectory, "CorpusLanguageTests.exe");
+            Check(File.Exists(staleHelper), "Missing stale-native capability test helper");
+            Environment.SetEnvironmentVariable("UICREATOR_MODELGEN", staleHelper);
+            bool rejectedStaleHelper = false;
+            try
+            {
+                // This executable's test-only --capabilities response advertises
+                // the older formats without the new offensiveFiltering flag.
+                await GenerationBackend.GenerateAsync(Arguments(input, Path.Combine(work, "stale-native"), "en", "--no-wordlist")
+                    .Where(argument => argument != "--keep-offensive-words").ToArray(), null, CancellationToken.None);
+            }
+            catch (IOException error) when (error.Message.Contains("does not support the selected settings")) { rejectedStaleHelper = true; }
+            Check(rejectedStaleHelper && !File.Exists(Path.Combine(work, "stale-native.ngtr")),
+                "Enabled offensive-word removal accepted a native helper without that capability");
             if (native is null) return;
             Environment.SetEnvironmentVariable("UICREATOR_MODELGEN", native);
             Check(GenerationBackend.FindNativeHelper() == Path.GetFullPath(native), "Configured native helper was not detected");
@@ -260,6 +291,11 @@ internal static class Program
     {
         try
         {
+            if (args is ["--capabilities"])
+            {
+                Console.WriteLine("{\"formats\":[\"legacy\",\"compact\",\"radix\"],\"smoothing\":[\"counts\",\"modified-kn\"],\"memoryBudget\":true,\"batchProfiles\":true}");
+                return 0;
+            }
             Check(args.Length is 1 or 2, "Expected repository root and optional native generator path");
             root = Path.GetFullPath(args[0]); work = Path.Combine(root, "build", "corpus-language-tests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(work);
             WindowsFormsSynchronizationContext.AutoInstall = false;

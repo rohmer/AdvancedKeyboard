@@ -16,7 +16,7 @@ internal static class DiskCounts
         """;
     private const string Upsert = "ON CONFLICT(ord, gram) DO UPDATE SET frequency=grams.frequency+excluded.frequency";
 
-    public static Selection Select(List<string> paths, Options options, Progress progress)
+    public static Selection Select(List<string> paths, Options options, Progress progress, OffensiveWords? offensive = null)
     {
         var wordList = WordList.For(options);
         // Count databases are high-churn intermediates. Keep them off a cloud
@@ -39,12 +39,12 @@ internal static class DiskCounts
 
                 if (options.CacheDirectory is { } cacheDirectory)
                 {
-                    var cachePath = Path.Combine(cacheDirectory, Corpus.CacheKey(path, wordList, options.Language) + ".grams.sqlite");
+                    var cachePath = Path.Combine(cacheDirectory, Corpus.CacheKey(path, wordList, options.Language, offensive) + ".grams.sqlite");
                     if (!CacheMatches(cachePath, signature))
-                        BuildCache(cachePath, path, signature, wordList, options.Workers, Report, progress.Cancellation, options.Language);
+                        BuildCache(cachePath, path, signature, wordList, options.Workers, Report, progress.Cancellation, options.Language, offensive);
                     MergeCache(database, cachePath, enabled);
                 }
-                else CountFile(database, path, enabled, wordList, options.Workers, Report, progress.Cancellation, options.Language);
+                else CountFile(database, path, enabled, wordList, options.Workers, Report, progress.Cancellation, options.Language, offensive);
 
                 VerifyUnchanged(path, signature);
                 completed += signature.Length;
@@ -62,14 +62,14 @@ internal static class DiskCounts
     }
 
     private static void BuildCache(string destination, string source, Corpus.Signature signature, WordList? wordList, int workers,
-        Action<long> report, CancellationToken cancellation, string language)
+        Action<long> report, CancellationToken cancellation, string language, OffensiveWords? offensive)
     {
         var temporary = Temporary(Path.GetDirectoryName(destination)!);
         try
         {
             using (var database = Create(temporary))
             {
-                CountFile(database, source, [true, true, true], wordList, workers, report, cancellation, language);
+                CountFile(database, source, [true, true, true], wordList, workers, report, cancellation, language, offensive);
                 VerifyUnchanged(source, signature);
                 using var command = database.CreateCommand();
                 command.CommandText = """
@@ -127,7 +127,7 @@ internal static class DiskCounts
     }
 
     private static void CountFile(SqliteConnection database, string path, bool[] enabled, WordList? wordList, int workers,
-        Action<long> report, CancellationToken cancellation, string language)
+        Action<long> report, CancellationToken cancellation, string language, OffensiveWords? offensive)
     {
         var gate = new object();
         using var transaction = database.BeginTransaction();
@@ -145,7 +145,7 @@ internal static class DiskCounts
         Parallel.ForEach(batches, new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = cancellation }, batch =>
         {
             var counts = new Counts();
-            Corpus.CountLines(batch, counts, enabled, wordList, language);
+            Corpus.CountLines(batch, counts, enabled, wordList, language, offensive);
             lock (gate)
             {
                 cancellation.ThrowIfCancellationRequested();

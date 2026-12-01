@@ -12,6 +12,25 @@ internal static class GenerationBackend
 
     internal static bool RequiresNativeSettings(IEnumerable<string> arguments) => arguments.TakeWhile(value => value != "--")
         .Any(value => value is "--format" or "--smoothing" or "--memory-mib" or "--profile-sizes");
+    internal static bool RemovesOffensiveWords(IEnumerable<string> arguments) => !arguments.TakeWhile(value => value != "--")
+        .Contains("--keep-offensive-words", StringComparer.Ordinal);
+
+    internal static string? FindOffensiveWordLists(string language)
+    {
+        // Built applications use their bundled snapshot; source builds can also
+        // find the authored release assets without depending on the current directory.
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            foreach (string relative in new[] { Path.Combine("language-models", "offensive"), Path.Combine("tools", "wordlists", "offensive"),
+                Path.Combine("third_party", "AdvancedKeyboard", "tools", "wordlists", "offensive"), Path.Combine("datasets", "offensive"),
+                Path.Combine("third_party", "AdvancedKeyboard", "datasets", "offensive") })
+            {
+                string candidate = Path.Combine(directory.FullName, relative);
+                if (File.Exists(Path.Combine(candidate, language + ".txt"))) return candidate;
+            }
+        }
+        return null;
+    }
     public static string? FindNativeHelper()
     {
         string name = OperatingSystem.IsWindows() ? "UICreatorModelGen.exe" : "UICreatorModelGen";
@@ -59,6 +78,9 @@ internal static class GenerationBackend
             var root = document.RootElement;
             bool Listed(string key, string value) => root.TryGetProperty(key, out var values) && values.ValueKind == JsonValueKind.Array &&
                 values.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.String && item.GetString() == value);
+            if (RemovesOffensiveWords(arguments) &&
+                (!root.TryGetProperty("offensiveFiltering", out var filtering) || filtering.ValueKind != JsonValueKind.True))
+                throw new JsonException();
             for (int i = 0; i < arguments.Length && arguments[i] != "--"; i++)
             {
                 string flag = arguments[i];
@@ -91,7 +113,8 @@ internal static class GenerationBackend
             return await Task.Run(() => Generator.Generate(arguments, report, cancellation));
         }
         cancellation.ThrowIfCancellationRequested();
-        if (RequiresNativeSettings(arguments)) await VerifyCapabilities(helper, arguments, cancellation);
+        if (RequiresNativeSettings(arguments) || RemovesOffensiveWords(arguments))
+            await VerifyCapabilities(helper, arguments, cancellation);
         var start = new ProcessStartInfo(helper)
         {
             UseShellExecute = false, CreateNoWindow = true,

@@ -6,6 +6,28 @@ The additional language codes are `ar` (Arabic), `hi` (Hindi), `zh` (Mandarin Ch
 
 Pass `--wordlist FILE` to filter a new language using a custom UTF-8 vocabulary. Entries use the same folding/NFC normalization. Use one Han character per line for Mandarin, with ordinary Latin words as whole entries. A rejected token resets n-gram context. `--no-wordlist` is also accepted for the seven new languages. Existing Spanish/French/German/Greek CLI restrictions retain their original bundled dictionaries. Their license and attribution notices remain in [Wordlist/LICENSE.md](Wordlist/LICENSE.md).
 
+Offensive-word removal is enabled by default and is independent of the vocabulary
+allowlist. It loads only the selected language's `<code>.txt` from the bundled
+`language-models/offensive` directory (authored and tracked in
+`tools/wordlists/offensive`). Source builds validate that every list and source
+notice is present, so clean checkouts produce the same complete release payload. Use
+`--offensive-wordlists DIRECTORY` to select another directory, or
+`--keep-offensive-words` to disable this filter. Corpus Workbench's generator has a
+checked-by-default **Remove offensive words** checkbox and remembers its state.
+An enabled filter with a missing language file fails before publishing output.
+
+Literal entries use the same language normalization and token boundaries as the
+corpus. Matching removes complete terms and every matched phrase span before
+counting unigrams, bigrams or trigrams, including overlapping phrases. Each
+removed span resets context; adjacent retained words are not joined across it.
+Mandarin phrases match sequences of Han tokens without banning their individual
+characters elsewhere. The data directory is excluded from corpus inputs and
+protected from output overwrites. The filter state, language and list content
+hash participate in cache identity, so toggling the checkbox or editing a list
+cannot reuse stale unfiltered counts. Existing models are not changed in place;
+regenerate them to apply the filter. The lists are contextual starter data; see
+their README and source/attribution notes before extending them.
+
 ```powershell
 dotnet build tools/NgramTrie/NgramTrie.csproj -c Release
 dotnet run --project tools/NgramTrie/NgramTrie.csproj -c Release -- `

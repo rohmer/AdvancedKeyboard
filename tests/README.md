@@ -36,6 +36,24 @@ arrays, and rejects forged format, node-count or index-hash declarations.
 
 `ADVKBD_TEST_GENERATOR=OFF` omits trainer/generator checks.
 `ADVKBD_TEST_PSRAM=OFF` omits fake-allocator platform variants.
+`AdvancedKeyboardOffensiveReleaseAssets` verifies all authored lists, layout
+language coverage, counts, Unicode format, hashes and original attribution under
+the tracked `tools/wordlists/offensive` path. Ignored local dataset drafts are
+not required for source or release builds.
+`AdvancedKeyboardOffensiveFiltering` uses temporary synthetic per-language lists
+to check whole-token/overlapping phrase removal, all 12 generator languages,
+context resets, cache toggles/content edits, data-directory protection and radix
+profiles. It does not require the local offensive dataset. To compare both
+backends after building the managed generator, run:
+
+```sh
+python tests/python/test_offensive_filtering.py --native tools/NativeTrieGenerator/bin/UICreatorModelGen.exe --managed build/corpus-tools/bin/NgramTrie/Release/net8.0/NgramTrie.dll
+```
+
+The existing byte-for-byte golden cases explicitly disable the new default
+offensive filter. CorpusLanguageTests and Creator's language-model editor test
+also verify the checkbox's default and saved/older settings behavior.
+
 Managed simulator and corpus/workbench checks live under `tools`; their project
 references and fixtures remain inside this repository. See `tools/README.md`.
 Benchmark helpers and historical reports are under `tools/benchmarks`; a full

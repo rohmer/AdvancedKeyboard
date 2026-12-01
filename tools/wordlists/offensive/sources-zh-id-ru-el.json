@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "created": "2026-12-01",
+  "authoring_method": "Manually selected starter vocabulary and common surface variants; lexical references checked for register and spelling. No dictionary definitions, quotations, examples, or bulk external list were copied.",
+  "review_status": "Draft lexical seeds; not exhaustive and not native-speaker validated.",
+  "reference_terms": "Wiktionary reference pages have their own linked CC BY-SA terms. References are retained for attribution and review; no definitions or example sentences are reproduced.",
+  "languages": {
+    "el": {
+      "file": "el.txt",
+      "entries": 84,
+      "sha256": "534ad81dfbc6f1d2bc44d4e7800074e5634539a8bfa1063596cba0060746a0b4",
+      "references": [
+        "https://en.wiktionary.org/wiki/Category:Greek_vulgarities",
+        "https://en.wiktionary.org/wiki/μαλάκας",
+        "https://en.wiktionary.org/wiki/πούτσος",
+        "https://en.wiktionary.org/wiki/σκατά"
+      ],
+      "notes": "Modern Greek surface forms include selected inflections and common Greeklish spellings. Terms such as μαλάκας can also be friendly banter; no context classifier or native-speaker review is claimed. Accents and final sigma are retained."
+    },
+    "id": {
+      "file": "id.txt",
+      "entries": 51,
+      "sha256": "cbe3b9daac440b9d26e19b4b7a8c60824c0fbad43f891afe7e56e6138b8a4128",
+      "references": [
+        "https://en.wiktionary.org/wiki/Category:Indonesian_vulgarities",
+        "https://en.wiktionary.org/wiki/kontol"
+      ],
+      "notes": "Indonesian includes common colloquial and regional Javanese-derived profanity. Some entries, including anjing and kampret, have literal non-offensive animal meanings; future filtering needs contextual review. No native-speaker review is claimed."
+    },
+    "ru": {
+      "file": "ru.txt",
+      "entries": 107,
+      "sha256": "9cfdf3aa6b4bf1ecbf613e2d5420c3aedf8eff6e3bd80855ee3c9748cecfa946",
+      "references": [
+        "https://en.wiktionary.org/wiki/Category:Russian_swear_words"
+      ],
+      "notes": "Russian includes common profane roots, selected inflections, phrases, and both е/ё spellings where commonly written. This is not morphological coverage; no native-speaker review is claimed."
+    },
+    "zh": {
+      "file": "zh.txt",
+      "entries": 87,
+      "sha256": "e4a3f2c7752f4913aa465d7f72b701e6afe9e1745adf1839f00b98baaa825a13",
+      "references": [
+        "https://en.wiktionary.org/wiki/傻屄",
+        "https://en.wiktionary.org/wiki/他媽的"
+      ],
+      "notes": "Mandarin includes selected Simplified/Traditional forms and full Pinyin spellings. Bare 操 and 干 and ambiguous untoned single syllables are omitted. Some vulgar slang, such as 牛逼, can be praise. Individual listed Han characters must not be blindly removed from all model paths. No native-speaker review is claimed."
+    }
+  }
+}

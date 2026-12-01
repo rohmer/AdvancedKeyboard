@@ -1,0 +1,81 @@
+{
+  "en": {
+    "authoring_method": "Manually curated starter vocabulary with common surface variants; no bulk wordlist import.",
+    "native_speaker_review": false,
+    "reference_scope": "Representative lexical references, not per-entry verification. Definitions and usage examples were not copied.",
+    "references": [
+      "https://en.wiktionary.org/wiki/fuck",
+      "https://en.wiktionary.org/wiki/asshole"
+    ],
+    "coverage_notes": [
+      "Includes profanity, vulgar insults, selected offensive slurs and explicit multiword phrases.",
+      "Regional meanings and non-offensive senses exist; this is reviewable candidate data, not a context-aware classifier.",
+      "Inflections and accentless spellings are explicit entries; variants are not exhaustive."
+    ]
+  },
+  "es": {
+    "authoring_method": "Manually curated starter vocabulary with common surface variants; no bulk wordlist import.",
+    "native_speaker_review": false,
+    "reference_scope": "Representative lexical references, not per-entry verification. Definitions and usage examples were not copied.",
+    "references": [
+      "https://en.wiktionary.org/wiki/gilipollas"
+    ],
+    "coverage_notes": [
+      "Includes profanity, vulgar insults, selected offensive slurs and explicit multiword phrases.",
+      "Regional meanings and non-offensive senses exist; this is reviewable candidate data, not a context-aware classifier.",
+      "Inflections and accentless spellings are explicit entries; variants are not exhaustive."
+    ]
+  },
+  "fr": {
+    "authoring_method": "Manually curated starter vocabulary with common surface variants; no bulk wordlist import.",
+    "native_speaker_review": false,
+    "reference_scope": "Representative lexical references, not per-entry verification. Definitions and usage examples were not copied.",
+    "references": [
+      "https://en.wiktionary.org/wiki/connard"
+    ],
+    "coverage_notes": [
+      "Includes profanity, vulgar insults, selected offensive slurs and explicit multiword phrases.",
+      "Regional meanings and non-offensive senses exist; this is reviewable candidate data, not a context-aware classifier.",
+      "Inflections and accentless spellings are explicit entries; variants are not exhaustive."
+    ]
+  },
+  "de": {
+    "authoring_method": "Manually curated starter vocabulary with common surface variants; no bulk wordlist import.",
+    "native_speaker_review": false,
+    "reference_scope": "Representative lexical references, not per-entry verification. Definitions and usage examples were not copied.",
+    "references": [
+      "https://en.wiktionary.org/wiki/Arschloch"
+    ],
+    "coverage_notes": [
+      "Includes profanity, vulgar insults, selected offensive slurs and explicit multiword phrases.",
+      "Regional meanings and non-offensive senses exist; this is reviewable candidate data, not a context-aware classifier.",
+      "Inflections and accentless spellings are explicit entries; variants are not exhaustive."
+    ]
+  },
+  "it": {
+    "authoring_method": "Manually curated starter vocabulary with common surface variants; no bulk wordlist import.",
+    "native_speaker_review": false,
+    "reference_scope": "Representative lexical references, not per-entry verification. Definitions and usage examples were not copied.",
+    "references": [
+      "https://en.wiktionary.org/wiki/vaffanculo"
+    ],
+    "coverage_notes": [
+      "Includes profanity, vulgar insults, selected offensive slurs and explicit multiword phrases.",
+      "Regional meanings and non-offensive senses exist; this is reviewable candidate data, not a context-aware classifier.",
+      "Inflections and accentless spellings are explicit entries; variants are not exhaustive."
+    ]
+  },
+  "pt": {
+    "authoring_method": "Manually curated starter vocabulary with common surface variants; no bulk wordlist import.",
+    "native_speaker_review": false,
+    "reference_scope": "Representative lexical references, not per-entry verification. Definitions and usage examples were not copied.",
+    "references": [
+      "https://en.wiktionary.org/wiki/caralho"
+    ],
+    "coverage_notes": [
+      "Includes profanity, vulgar insults, selected offensive slurs and explicit multiword phrases.",
+      "Regional meanings and non-offensive senses exist; this is reviewable candidate data, not a context-aware classifier.",
+      "Inflections and accentless spellings are explicit entries; variants are not exhaustive."
+    ]
+  }
+}

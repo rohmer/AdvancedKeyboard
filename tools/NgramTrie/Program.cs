@@ -18,6 +18,8 @@ internal static class Program
                   --language CODE       en|es|fr|de|el|ar|hi|zh|bn|id|ur|ru (default: en)
                   --wordlist FILE        Custom vocabulary for en or a new Unicode language
                   --no-wordlist          Disable filtering (the original es/fr/de/el require their bundled list)
+                  --keep-offensive-words Disable the default selected-language offensive-word filter
+                  --offensive-wordlists DIRECTORY  Directory containing language-code .txt lists
                   --unigrams N           Retain N unigrams
                   --bigrams N            Retain N bigrams
                   --trigrams N           Retain N trigrams
@@ -92,6 +94,8 @@ internal sealed class Options
     public string Language { get; private set; } = "en";
     public bool UseWordList { get; private set; } = true;
     public string? WordListPath { get; private set; }
+    public bool RemoveOffensiveWords { get; private set; } = true;
+    public string? OffensiveWordListDirectory { get; private set; }
 
     public static Options Parse(string[] args)
     {
@@ -114,6 +118,8 @@ internal sealed class Options
                     break;
                 case "--wordlist": options.WordListPath = Path.GetFullPath(Value()); break;
                 case "--no-wordlist": options.UseWordList = false; break;
+                case "--keep-offensive-words": options.RemoveOffensiveWords = false; break;
+                case "--offensive-wordlists": options.OffensiveWordListDirectory = Path.GetFullPath(Value()); break;
                 case "--workers": options.Workers = (int)Number(1, int.MaxValue); break;
                 case "--unigrams": options.Limits[0] = (int)Number(0, int.MaxValue); break;
                 case "--bigrams": options.Limits[1] = (int)Number(0, int.MaxValue); break;

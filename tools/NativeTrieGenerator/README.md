@@ -36,6 +36,35 @@ unsynced local working disk. `--json-output` exports selected counts/scores;
 `--capabilities` reports supported features as JSON. Each final file uses atomic
 replacement; a whole batch/model-index pair is not one filesystem transaction.
 
+Offensive-word removal is enabled by default, matching the generator UI's
+**Remove offensive words** checkbox. It loads only the selected language's
+`<language>.txt` from the version-controlled `tools/wordlists/offensive` (or the packaged
+`language-models/offensive` directory beside the executable). Use
+`--offensive-wordlists DIR` to select another directory, or
+`--keep-offensive-words` to turn removal off. A missing/empty selected list is an
+error when removal is enabled; generation never silently skips the filter.
+
+The literal lists use the same tokenizer and language normalization as corpus
+text. Matching takes place before vocabulary filtering and counting, including
+multiword entries and overlapping matches. A removed span resets n-gram history,
+so it cannot create contexts between the words on either side. Substrings of
+ordinary words are not blocked. Mandarin entries match sequences of Han units,
+preserving those characters elsewhere instead of globally banning each one.
+Counting and training cache identities include the selected list's contents;
+changing a list or toggling removal cannot reuse incompatible counts. The list
+directory is excluded from corpus discovery and protected from output writes.
+
+Lists are curated starter data, not an exhaustive or context-sensitive language
+classifier. The data's README, source attribution and hashes are retained when
+staging helper assets. Unchecking removal preserves the previous unfiltered
+model behavior and format. Existing model files are never edited in place by
+toggling the option; generate a new model to apply it.
+
+Source builds require the authored lists and attribution files; an incomplete
+source package fails during configuration rather than producing a release with
+missing default-filter assets. Local `datasets/offensive` drafts remain an
+optional discovery fallback, while explicit `--offensive-wordlists` always wins.
+
 The supported languages and normalization/vocabulary policies are documented
 in `source/README.md`. Statistical details are in `source/TrainingModel.md`.
 Retained provenance and vocabulary/Unicode licenses are in `source/PROVENANCE.md`

@@ -103,6 +103,9 @@ if(ADVKBD_TEST_GENERATOR)
         "${CMAKE_CURRENT_BINARY_DIR}/optimized-output")
     set_tests_properties(AdvancedKeyboardModifiedKneserNey AdvancedKeyboardLegacyGenerator AdvancedKeyboardOptimizedGenerator
         PROPERTIES TIMEOUT 180 LABELS "training;generator;parity")
+    add_test(NAME AdvancedKeyboardOffensiveFiltering COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_LIST_DIR}/python/test_offensive_filtering.py" --native "$<TARGET_FILE:UICreatorModelGen>")
+    set_tests_properties(AdvancedKeyboardOffensiveFiltering PROPERTIES TIMEOUT 180 LABELS "training;generator;filtering")
 endif()
 
 option(ADVKBD_TEST_PSRAM "Exercise ESP32/Arduino allocation and lifetime with a host fake allocator" ON)
@@ -132,3 +135,6 @@ set_tests_properties(AdvancedKeyboardBenchmarkTools PROPERTIES TIMEOUT 60 LABELS
 add_test(NAME AdvancedKeyboardPortableTools COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_LIST_DIR}/python" -p test_legacy_tools.py -v)
 set_tests_properties(AdvancedKeyboardPortableTools PROPERTIES TIMEOUT 60 LABELS "tools;legacy;partition")
+add_test(NAME AdvancedKeyboardOffensiveReleaseAssets COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_LIST_DIR}/python/test_offensive_assets.py")
+set_tests_properties(AdvancedKeyboardOffensiveReleaseAssets PROPERTIES TIMEOUT 30 LABELS "tools;assets;filtering")

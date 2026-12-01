@@ -1,0 +1,200 @@
+{
+  "format_version": 1,
+  "created": "2026-12-01",
+  "scope": "All language codes in tools/layout keyboard definitions",
+  "encoding": "UTF-8 without BOM",
+  "normalization": "NFC",
+  "line_endings": "LF, including final newline",
+  "entry_format": "one literal lowercase surface-form word or phrase per line",
+  "sorting": "Unicode codepoint",
+  "review_status": "Curated starter data; not exhaustive or native-speaker validated",
+  "total_languages": 14,
+  "total_entries": 1051,
+  "languages": [
+    {
+      "code": "ar",
+      "name": "Arabic",
+      "file": "ar.txt",
+      "keyboard_layout_ids": [
+        "ar-SA-arabic"
+      ],
+      "entries": 26,
+      "bytes": 235,
+      "sha256": "d4cb9f244d5cfd1db999077da0d72bbd1d08573ad1d17045802a6cd872c1979e",
+      "provenance_file": "sources-ar-hi-bn-ur.json"
+    },
+    {
+      "code": "bn",
+      "name": "Bengali",
+      "file": "bn.txt",
+      "keyboard_layout_ids": [
+        "bn-BD-inscript"
+      ],
+      "entries": 26,
+      "bytes": 506,
+      "sha256": "e5da14196d755aa7503b34b8c83fb543c4eff335e37d352b564f20159d3d0fc7",
+      "provenance_file": "sources-ar-hi-bn-ur.json"
+    },
+    {
+      "code": "de",
+      "name": "German",
+      "file": "de.txt",
+      "keyboard_layout_ids": [
+        "de-DE-qwertz"
+      ],
+      "entries": 89,
+      "bytes": 941,
+      "sha256": "81a3818061632bf263998ca796f6defec91aae947abd391bff4025c7b5b88ecd",
+      "provenance_file": "sources-europe.json"
+    },
+    {
+      "code": "el",
+      "name": "Greek",
+      "file": "el.txt",
+      "keyboard_layout_ids": [
+        "el-GR-qwerty"
+      ],
+      "entries": 84,
+      "bytes": 1383,
+      "sha256": "534ad81dfbc6f1d2bc44d4e7800074e5634539a8bfa1063596cba0060746a0b4",
+      "provenance_file": "sources-zh-id-ru-el.json"
+    },
+    {
+      "code": "en",
+      "name": "English",
+      "file": "en.txt",
+      "keyboard_layout_ids": [
+        "en-US-qwerty"
+      ],
+      "entries": 108,
+      "bytes": 903,
+      "sha256": "1652077278973a293fb507e736bdfc756bd730a335c28e93386cb2f7995ec6d8",
+      "provenance_file": "sources-europe.json"
+    },
+    {
+      "code": "es",
+      "name": "Spanish",
+      "file": "es.txt",
+      "keyboard_layout_ids": [
+        "es-ES-qwerty"
+      ],
+      "entries": 93,
+      "bytes": 853,
+      "sha256": "31564c56c4d75236c5d92c93b3e578fb1d6ade284f4f02c5f1d62188edfb050c",
+      "provenance_file": "sources-europe.json"
+    },
+    {
+      "code": "fr",
+      "name": "French",
+      "file": "fr.txt",
+      "keyboard_layout_ids": [
+        "fr-FR-azerty"
+      ],
+      "entries": 91,
+      "bytes": 825,
+      "sha256": "c48c5e7244b887e3aa58376d83a141ccafd4accce4696f2bc3e83906486dcbd4",
+      "provenance_file": "sources-europe.json"
+    },
+    {
+      "code": "hi",
+      "name": "Hindi",
+      "file": "hi.txt",
+      "keyboard_layout_ids": [
+        "hi-IN-inscript"
+      ],
+      "entries": 53,
+      "bytes": 1051,
+      "sha256": "61557fa75864cc1e40e15c0409c48fd8d02f65ec0abc6e595c9d36a78e6b30c1",
+      "provenance_file": "sources-ar-hi-bn-ur.json"
+    },
+    {
+      "code": "id",
+      "name": "Indonesian",
+      "file": "id.txt",
+      "keyboard_layout_ids": [
+        "id-ID-qwerty"
+      ],
+      "entries": 51,
+      "bytes": 384,
+      "sha256": "cbe3b9daac440b9d26e19b4b7a8c60824c0fbad43f891afe7e56e6138b8a4128",
+      "provenance_file": "sources-zh-id-ru-el.json"
+    },
+    {
+      "code": "it",
+      "name": "Italian",
+      "file": "it.txt",
+      "keyboard_layout_ids": [
+        "it-IT-qwerty"
+      ],
+      "entries": 94,
+      "bytes": 887,
+      "sha256": "5eb5c276e7c2986bbd386b99b78c00b7257333befdb866e5cd7ed0b8a3038ea4",
+      "provenance_file": "sources-europe.json"
+    },
+    {
+      "code": "pt",
+      "name": "Portuguese",
+      "file": "pt.txt",
+      "keyboard_layout_ids": [
+        "pt-PT-qwerty"
+      ],
+      "entries": 114,
+      "bytes": 965,
+      "sha256": "13b5cf554707cf99deea641adfa7c204c4a04b7601e99809253f33b3cdba307e",
+      "provenance_file": "sources-europe.json"
+    },
+    {
+      "code": "ru",
+      "name": "Russian",
+      "file": "ru.txt",
+      "keyboard_layout_ids": [
+        "ru-RU-jcuken"
+      ],
+      "entries": 107,
+      "bytes": 1471,
+      "sha256": "9cfdf3aa6b4bf1ecbf613e2d5420c3aedf8eff6e3bd80855ee3c9748cecfa946",
+      "provenance_file": "sources-zh-id-ru-el.json"
+    },
+    {
+      "code": "ur",
+      "name": "Urdu",
+      "file": "ur.txt",
+      "keyboard_layout_ids": [
+        "ur-PK-phonetic"
+      ],
+      "entries": 28,
+      "bytes": 306,
+      "sha256": "45bdf446c4808b59ab9ea4f78733e301ca9303834f0443edd4fa1a2133c49cea",
+      "provenance_file": "sources-ar-hi-bn-ur.json"
+    },
+    {
+      "code": "zh",
+      "name": "Mandarin Chinese",
+      "file": "zh.txt",
+      "keyboard_layout_ids": [
+        "zh-CN-pinyin"
+      ],
+      "entries": 87,
+      "bytes": 802,
+      "sha256": "e4a3f2c7752f4913aa465d7f72b701e6afe9e1745adf1839f00b98baaa825a13",
+      "provenance_file": "sources-zh-id-ru-el.json"
+    }
+  ],
+  "provenance_files": [
+    {
+      "file": "sources-ar-hi-bn-ur.json",
+      "sha256": "427d9f801c586cc7c0f67bc10857dd6a2e7b908c4e883e968d1bebb8d94fa75d"
+    },
+    {
+      "file": "sources-europe.json",
+      "sha256": "aede9dbb2f03c30955ab7f5d5b27ea9a8f95a2e983ef5dc377ab0f438be75e75"
+    },
+    {
+      "file": "sources-zh-id-ru-el.json",
+      "sha256": "9bbced484da90dd9dc8f6ec0c6406dad62b915082bee96853ad25bc6ca5e9884"
+    }
+  ],
+  "data_only": true,
+  "canonical_path": "tools/wordlists/offensive",
+  "distribution": "Authored, version-controlled release assets; copied with source and attribution notes to language-models/offensive by desktop tool builds."
+}

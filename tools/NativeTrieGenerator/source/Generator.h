@@ -36,6 +36,10 @@ struct Options {
     // Additional profiles reuse the same counted/trained artifact. The primary
     // output uses maximumBytes; siblings are named <stem>-<bytes><extension>.
     std::vector<std::uint64_t> profileSizes;
+    // Selected-language literal words/phrases are excluded before counting.
+    // Empty resolves a sibling offensive/ or ancestor datasets/offensive/.
+    bool removeOffensiveWords = true;
+    std::filesystem::path offensiveWordListDirectory;
 };
 struct Progress {
     std::string stage;

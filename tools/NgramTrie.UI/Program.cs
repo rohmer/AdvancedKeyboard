@@ -31,6 +31,7 @@ internal sealed class GeneratorForm : Form
         MinimumSize = new Size(0, 140), Dock = DockStyle.Fill, PlaceholderText = @"D:\Corpus\foxnews",
     };
     private readonly CheckBox includeSubdirectories = new() { Checked = true, Text = "Include subdirectories", AutoSize = true };
+    private readonly CheckBox removeOffensiveWords = new() { Checked = true, Text = "Remove offensive words", AutoSize = true };
     private readonly TextBox output = new() { Dock = DockStyle.Fill };
     private readonly ComboBox language = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
     private readonly TextBox bytes = new() { Text = "262144", PlaceholderText = "Unlimited" };
@@ -118,28 +119,29 @@ internal sealed class GeneratorForm : Form
             : "Uses this language's bundled vocabulary filter.";
         language.SelectedIndexChanged += (_, _) => DescribeLanguage(); DescribeLanguage();
         AddRow("Corpus language", languageControls, 3);
-        AddRow("Worker threads", workers, 4);
-        AddRow("RAM budget (MiB)", memory, 5);
-        AddRow("Model format", format, 6);
-        AddRow("Prediction scoring", smoothing, 7);
-        AddRow("Model size budget (bytes)", bytes, 8);
-        AddRow("Additional sizes (bytes)", profiles, 9);
+        AddRow("Language filtering", removeOffensiveWords, 4);
+        AddRow("Worker threads", workers, 5);
+        AddRow("RAM budget (MiB)", memory, 6);
+        AddRow("Model format", format, 7);
+        AddRow("Prediction scoring", smoothing, 8);
+        AddRow("Model size budget (bytes)", bytes, 9);
+        AddRow("Additional sizes (bytes)", profiles, 10);
 
         var limits = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
         limits.Controls.AddRange([new Label { Text = "Unigrams", AutoSize = true }, unigrams,
             new Label { Text = "Bigrams", AutoSize = true }, bigrams, new Label { Text = "Trigrams", AutoSize = true }, trigrams]);
-        AddRow("N-gram counts", limits, 10);
+        AddRow("N-gram counts", limits, 11);
         useCache.Text = "Reuse counts and trained models";
-        AddRow("Cache", useCache, 11);
-        AddRow("Low-memory mode", lowMemory, 12);
+        AddRow("Cache", useCache, 12);
+        AddRow("Low-memory mode", lowMemory, 13);
 
         backend.Text = GenerationBackend.Describe();
         backend.MaximumSize = new Size(550, 0);
-        AddRow("Generation engine", backend, 13);
+        AddRow("Generation engine", backend, 14);
         AddRow("Size budgets", new Label { AutoSize = true, MaximumSize = new Size(550, 0),
-            Text = "Radix budgets include the lookup index. Compatibility formats keep their original trie-only budget. Additional sizes reuse the same training run." }, 14);
+            Text = "Radix budgets include the lookup index. Compatibility formats keep their original trie-only budget. Additional sizes reuse the same training run." }, 15);
         AddRow("Scoring choices", new Label { AutoSize = true, MaximumSize = new Size(550, 0),
-            Text = "Counts is the default. Modified Kneser-Ney can improve next-word context, but costs model space and training time. Benchmark your language and size profile." }, 15);
+            Text = "Counts is the default. Modified Kneser-Ney can improve next-word context, but costs model space and training time. Benchmark your language and size profile." }, 16);
         var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
         actions.Controls.AddRange([generate, stop]);
         AddWide(actions, 0, SizeType.AutoSize);
@@ -202,6 +204,16 @@ internal sealed class GeneratorForm : Form
         if (folders.Length == 0) { status.Text = "Add at least one corpus file or folder."; return; }
         var missing = folders.FirstOrDefault(path => !Directory.Exists(path) && !File.Exists(path));
         if (missing is not null) { status.Text = $"Corpus input not found: {missing}"; return; }
+        string? offensiveWordLists = null;
+        if (removeOffensiveWords.Checked)
+        {
+            offensiveWordLists = GenerationBackend.FindOffensiveWordLists(SelectedLanguage);
+            if (offensiveWordLists is null)
+            {
+                status.Text = $"The offensive-word list for {SelectedLanguage} was not found. Restore AdvancedKeyboard/tools/wordlists/offensive or rebuild with the word lists included.";
+                return;
+            }
+        }
 
         string destination;
         try { destination = Path.GetFullPath(output.Text.Trim()); }
@@ -244,6 +256,8 @@ internal sealed class GeneratorForm : Form
         if (!includeSubdirectories.Checked) args.Add("--no-subdirectories");
         if (!useCache.Checked) args.Add("--no-cache");
         if (lowMemory.Checked) args.Add("--low-memory");
+        if (removeOffensiveWords.Checked) args.AddRange(["--offensive-wordlists", offensiveWordLists!]);
+        else args.Add("--keep-offensive-words");
         if (sizes.Count > 0) args.AddRange(["--profile-sizes", string.Join(",", sizes.Select(size => size.ToString(CultureInfo.InvariantCulture)))]);
         args.Add("--");
         args.AddRange(folders);
@@ -323,6 +337,7 @@ internal sealed class GeneratorForm : Form
             if (settings.Load() is not { } saved) return;
             directories.Lines = saved.Directories ?? [];
             includeSubdirectories.Checked = saved.IncludeSubdirectories;
+            removeOffensiveWords.Checked = saved.RemoveOffensiveWords;
             output.Text = saved.Output;
             language.SelectedItem = Languages.FirstOrDefault(option => option.Code == saved.Language) ?? Languages[0];
             bytes.Text = saved.MaximumBytes;
@@ -349,7 +364,8 @@ internal sealed class GeneratorForm : Form
             settings.Save(new(directories.Lines, output.Text, bytes.Text, unigrams.Text, bigrams.Text, trigrams.Text,
                 (int)workers.Value, useCache.Checked, lowMemory.Checked, format.SelectedIndex != 2, SelectedLanguage,
                 includeSubdirectories.Checked, format.SelectedIndex == 0 ? "radix" : format.SelectedIndex == 1 ? "compact" : "legacy",
-                smoothing.SelectedIndex == 0 ? "modified-kn" : "counts", (int)memory.Value, profiles.Text));
+                smoothing.SelectedIndex == 0 ? "modified-kn" : "counts", (int)memory.Value, profiles.Text,
+                RemoveOffensiveWords: removeOffensiveWords.Checked));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { status.Text = $"Could not save settings: {error.Message}"; }
@@ -357,7 +373,7 @@ internal sealed class GeneratorForm : Form
 
     private void SetRunning(bool running)
     {
-        foreach (var control in new Control[] { directories, includeSubdirectories, output, language, bytes, unigrams,
+        foreach (var control in new Control[] { directories, includeSubdirectories, removeOffensiveWords, output, language, bytes, unigrams,
             bigrams, trigrams, workers, useCache, lowMemory, format, smoothing, memory, profiles, add, browse, generate })
             control.Enabled = !running;
         stop.Enabled = running;

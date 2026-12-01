@@ -14,6 +14,14 @@
     <EmbeddedResource Include="Wordlist/words_de_top150000.txt" LogicalName="NgramTrie.WordsGerman.txt" />
     <EmbeddedResource Include="Wordlist/words_el_top150000.txt" LogicalName="NgramTrie.WordsGreek.txt" />
     <None Update="Wordlist/LICENSE.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../wordlists/offensive/**/*"
+             Link="language-models/offensive/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <RequiredOffensiveWordAsset Include="../wordlists/offensive/ar.txt;../wordlists/offensive/bn.txt;../wordlists/offensive/de.txt;../wordlists/offensive/el.txt;../wordlists/offensive/en.txt;../wordlists/offensive/es.txt;../wordlists/offensive/fr.txt;../wordlists/offensive/hi.txt;../wordlists/offensive/id.txt;../wordlists/offensive/it.txt;../wordlists/offensive/pt.txt;../wordlists/offensive/ru.txt;../wordlists/offensive/ur.txt;../wordlists/offensive/zh.txt;../wordlists/offensive/README.md;../wordlists/offensive/manifest.json;../wordlists/offensive/sources-ar-hi-bn-ur.json;../wordlists/offensive/sources-europe.json;../wordlists/offensive/sources-zh-id-ru-el.json" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.32" />
   </ItemGroup>
+  <Target Name="ValidateOffensiveWordAssets" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('%(RequiredOffensiveWordAsset.Identity)')"
+           Text="Required authored offensive-word asset is missing: %(RequiredOffensiveWordAsset.Identity). Restore tools/wordlists/offensive from the AdvancedKeyboard source release." />
+  </Target>
 </Project>

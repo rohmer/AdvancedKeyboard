@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <exception>
 #include <fstream>
 #include <iomanip>
@@ -530,6 +531,7 @@ class WordCounts {
 public:
     WordCounts(std::uint64_t bytes, std::size_t limit, Scratch& work, Control& owner, std::vector<fs::path>& parts)
         : budget(bytes), entryLimit(limit), scratch(work), control(owner), chunks(parts) {}
+    std::uint64_t PendingBudget() const noexcept { return budget / 4; }
     void Reset() noexcept { previous = older = missing; }
     void Token(std::string text) {
         if (text.size() > budget / 32) throw std::runtime_error("A corpus token exceeds the per-worker memory budget.");
@@ -613,12 +615,12 @@ template<class Work> void RunWorkers(std::size_t count, unsigned requested, Cont
     for (auto& thread : threads) thread.join(); if (failure) std::rethrow_exception(failure); control.Check();
 }
 
-void CountFile(const fs::path& path, const WordList& list, WordCounts& counts, Control& control, const TextRange* range = nullptr) {
-    TextReader input(path, control, true, range); std::vector<std::uint32_t> candidate; bool asciiCandidate = true;
-    auto tokenText = [&](std::string text) {
-        if (list.enabled && list.words.find(text) == list.words.end()) { counts.Reset(); return; }
-        counts.Token(std::move(text));
-    };
+// The corpus and literal lists share token boundaries and normalization. In
+// particular German sharp s / Greek final sigma survive, and Han characters
+// are units only for Mandarin; a multi-character block entry stays a sequence.
+template<class Next, class Emit, class Reset>
+void ForEachToken(Next next, const WordList& list, Emit emit, Reset reset) {
+    std::vector<std::uint32_t> candidate; bool asciiCandidate = true;
     auto process = [&] {
         if (candidate.empty()) return;
         if (asciiCandidate) {
@@ -634,7 +636,7 @@ void CountFile(const fs::path& path, const WordList& list, WordCounts& counts, C
                 }
                 std::string text; text.reserve(index - start);
                 for (auto i = start; i < index; ++i) { auto scalar = candidate[i]; if (scalar >= 'A' && scalar <= 'Z') scalar += 32; text.push_back(static_cast<char>(scalar)); }
-                tokenText(std::move(text));
+                emit(std::move(text));
             }
         } else {
             const auto text = list.enabled || ScriptCorpus(list.language) ? Prepare(candidate, list.language) : Fold(candidate);
@@ -647,25 +649,139 @@ void CountFile(const fs::path& path, const WordList& list, WordCounts& counts, C
                     break;
                 }
                 const std::vector<std::uint32_t> word{text.begin() + start, text.begin() + index};
-                tokenText(list.listed ? NormalizeListed(word, list.language) : Encode(word));
+                emit(list.listed ? NormalizeListed(word, list.language) : Encode(word));
             }
         }
         candidate.clear(); asciiCandidate = true;
     };
     std::uint32_t scalar;
-    while (input.Next(scalar)) {
+    while (next(scalar)) {
         if (list.language == "zh" && Han(scalar)) {
             process();
             const auto normalized = Prepare({scalar}, list.language);
-            tokenText(Encode(normalized));
+            emit(Encode(normalized));
         } else if (Word(scalar) || Mark(scalar) || scalar == '\'' || scalar == 0x2019 || (Joiner(scalar, list.language) && !candidate.empty())) {
             if (candidate.size() >= maximumWordBytes / 4) throw std::runtime_error("Corpus word exceeds the 16 MiB token safety limit.");
             candidate.push_back(scalar); asciiCandidate = asciiCandidate && scalar < 0x80;
         } else {
-            process(); if (SentenceReset(scalar, list.language)) counts.Reset();
+            process(); if (SentenceReset(scalar, list.language)) reset();
         }
     }
     process();
+}
+
+fs::path OffensiveDirectory(const Options& options) {
+    if (!options.offensiveWordListDirectory.empty()) return fs::absolute(options.offensiveWordListDirectory).lexically_normal();
+    if (!options.wordListDirectory.empty()) {
+        auto folder = fs::absolute(options.wordListDirectory).lexically_normal();
+        const auto sibling = folder.parent_path() / "offensive";
+        if (fs::is_directory(sibling)) return sibling;
+        for (;;) {
+            const auto authored = folder / "tools/wordlists/offensive";
+            if (fs::is_directory(authored)) return authored;
+            const auto candidate = folder / "datasets/offensive";
+            if (fs::is_directory(candidate)) return candidate;
+            const auto parent = folder.parent_path(); if (parent == folder || parent.empty()) break;
+            folder = parent;
+        }
+    }
+    return {};
+}
+struct OffensiveList {
+    struct Node { std::unordered_map<std::string, std::size_t> next; bool terminal = false; };
+    std::vector<Node> nodes{1};
+    fs::path directory, path;
+    std::size_t maximumTokens = 0;
+    Hash hash;
+    bool enabled = false;
+    OffensiveList(const Options& options, const WordList& words, Control& control)
+        : directory(OffensiveDirectory(options)), enabled(options.removeOffensiveWords) {
+        if (!enabled) return;
+        if (directory.empty()) throw std::invalid_argument("Offensive-word lists are missing. Set --offensive-wordlists DIR, restore tools/wordlists/offensive, or uncheck Remove offensive words.");
+        path = directory / (options.language + ".txt");
+        if (!fs::is_regular_file(path)) throw std::invalid_argument("Offensive-word list not found for " + options.language + ": " + path.u8string());
+        const auto signature = SignatureFor(path);
+        hash = FileHash(path, control); hash.Add(options.language);
+        TextReader reader(path, control); std::vector<std::uint32_t> line; std::uint32_t scalar;
+        auto accept = [&] {
+            auto begin = line.begin(), end = line.end();
+            while (begin != end && Space(*begin)) ++begin;
+            while (end != begin && Space(*(end - 1))) --end;
+            if (begin != end && *begin != '#') {
+                std::vector<std::string> phrase;
+                auto cursor = begin;
+                ForEachToken([&](std::uint32_t& value) { if (cursor == end) return false; value = *cursor++; return true; }, words,
+                    [&](std::string value) { phrase.push_back(std::move(value)); },
+                    [] { throw std::invalid_argument("An offensive-word entry cannot cross a sentence boundary."); });
+                if (phrase.empty() || phrase.size() > 64) throw std::invalid_argument("Offensive-word entries must contain between 1 and 64 normalized tokens.");
+                maximumTokens = (std::max)(maximumTokens, phrase.size());
+                std::size_t node = 0;
+                for (const auto& value : phrase) {
+                    auto found = nodes[node].next.find(value);
+                    if (found == nodes[node].next.end()) {
+                        const auto child = nodes.size(); nodes[node].next.emplace(value, child); nodes.emplace_back(); node = child;
+                    } else node = found->second;
+                }
+                nodes[node].terminal = true;
+            }
+            line.clear();
+        };
+        while (reader.Next(scalar)) {
+            if (scalar == '\n' || scalar == '\r') accept();
+            else { if (line.size() >= maximumWordBytes / 4) throw std::invalid_argument("Offensive-word entry exceeds the token safety limit."); line.push_back(scalar); }
+        }
+        accept();
+        if (!maximumTokens) throw std::invalid_argument("No offensive-word entries found in " + path.u8string());
+        if (!SameSignature(signature, SignatureFor(path))) throw std::runtime_error("Offensive-word list changed while loading: " + path.u8string());
+    }
+    std::uint64_t EstimatedBytes() const {
+        std::uint64_t bytes = nodes.capacity() * sizeof(Node);
+        for (const auto& node : nodes) {
+            bytes += node.next.bucket_count() * sizeof(void*);
+            for (const auto& entry : node.next) bytes += 128 + entry.first.capacity();
+        }
+        return bytes;
+    }
+};
+void CountFile(const fs::path& path, const WordList& list, const OffensiveList& offensive,
+               WordCounts& counts, Control& control, const TextRange* range = nullptr) {
+    TextReader input(path, control, true, range);
+    auto count = [&](std::string text) {
+        if (list.enabled && list.words.find(text) == list.words.end()) { counts.Reset(); return; }
+        counts.Token(std::move(text));
+    };
+    if (!offensive.enabled) {
+        ForEachToken([&](std::uint32_t& value) { return input.Next(value); }, list, count, [&] { counts.Reset(); });
+        return;
+    }
+    struct Pending { std::string text; bool blocked = false; };
+    // Retain at most the longest entry. Each candidate is classified before
+    // counting, so no unigram or context involving a removed span can escape.
+    // Mark every terminal span, including overlapping phrases and prefixes.
+    std::deque<Pending> pending; std::uint64_t pendingBytes = 0;
+    auto emitFirst = [&] {
+        auto item = std::move(pending.front()); pending.pop_front(); pendingBytes -= item.text.size();
+        if (item.blocked) counts.Reset(); else count(std::move(item.text));
+    };
+    auto flush = [&] { while (!pending.empty()) emitFirst(); };
+    auto token = [&](std::string text) {
+        if (text.size() > counts.PendingBudget() - pendingBytes) throw std::runtime_error("Offensive-word matching exceeds the per-worker memory budget.");
+        pendingBytes += text.size();
+        pending.push_back({std::move(text), false});
+        for (std::size_t start = 0; start < pending.size(); ++start) {
+            std::size_t node = 0; bool matched = true;
+            for (std::size_t i = start; i < pending.size(); ++i) {
+                const auto found = offensive.nodes[node].next.find(pending[i].text);
+                if (found == offensive.nodes[node].next.end()) { matched = false; break; }
+                node = found->second;
+            }
+            if (matched && offensive.nodes[node].terminal)
+                for (std::size_t i = start; i < pending.size(); ++i) pending[i].blocked = true;
+        }
+        if (pending.size() >= offensive.maximumTokens) emitFirst();
+    };
+    ForEachToken([&](std::uint32_t& value) { return input.Next(value); }, list, token, [&] { flush(); counts.Reset(); });
+    flush();
 }
 
 constexpr char cacheMagic[] = "LMCACHE4";
@@ -1260,12 +1376,22 @@ Result Generate(const Options& options, ProgressCallback progress, const std::at
     if (options.language != "en" && !ScriptCorpus(options.language) && (!options.useWordList || !options.wordListPath.empty())) throw std::invalid_argument("This corpus language requires its bundled word list.");
     if (!options.useWordList && !options.wordListPath.empty()) throw std::invalid_argument("Choose a custom word list or disable filtering, not both.");
     if (options.maximumBytes && *options.maximumBytes < (options.compact ? 20u : 40u)) throw std::invalid_argument(options.compact ? "An NGTR v3 trie needs at least 20 bytes." : "An NGTR v2 trie needs at least 40 bytes.");
+    const auto offensiveDirectory = OffensiveDirectory(options);
+    const auto dataIdentity = offensiveDirectory.empty() ? std::string{} : PathIdentity(offensiveDirectory);
+    auto isOffensiveData = [&](const fs::path& path) {
+        if (dataIdentity.empty()) return false;
+        const auto identity = PathIdentity(path);
+        return identity == dataIdentity || (identity.size() > dataIdentity.size() &&
+            identity.compare(0, dataIdentity.size(), dataIdentity) == 0 &&
+            (identity[dataIdentity.size()] == '/' || identity[dataIdentity.size()] == '\\'));
+    };
     const auto files = FindFiles(options, control); if (files.empty()) throw std::invalid_argument("No corpus files found.");
     const auto triePath = options.trieOutput.empty() ? fs::path{} : fs::absolute(options.trieOutput).lexically_normal();
     const auto jsonPath = options.jsonOutput.empty() ? fs::path{} : fs::absolute(options.jsonOutput).lexically_normal();
     if (!triePath.empty() && !jsonPath.empty() && PathIdentity(triePath) == PathIdentity(jsonPath)) throw std::invalid_argument("JSON and trie outputs must use different files.");
     for (const auto& output : {triePath, jsonPath}) if (!output.empty()) {
         if (fs::is_directory(output)) throw std::invalid_argument("Choose an output file, not a folder.");
+        if (isOffensiveData(output)) throw std::invalid_argument("Outputs must not overwrite offensive-word data or attribution.");
         for (const auto& input : files) if (PathIdentity(output) == PathIdentity(input)) throw std::invalid_argument("Output files must be different from corpus files.");
         if (!options.wordListPath.empty() && PathIdentity(output) == PathIdentity(options.wordListPath)) throw std::invalid_argument("Output files must be different from the word list.");
         if (!fs::is_directory(output.parent_path())) throw std::invalid_argument("Output folder does not exist: " + output.parent_path().u8string());
@@ -1282,6 +1408,7 @@ Result Generate(const Options& options, ProgressCallback progress, const std::at
         for (std::size_t i = 0; i < modelCount; ++i) { auto path = outputs[i]; path.replace_extension(".ngix"); outputs.push_back(path); }
         std::set<std::string> outputIdentities;
         for (const auto& output : outputs) {
+            if (isOffensiveData(output)) throw std::invalid_argument("Model/index outputs must not overwrite offensive-word data or attribution.");
             if (!outputIdentities.insert(PathIdentity(output)).second) throw std::invalid_argument("Model and index outputs must identify different files.");
             if (!jsonPath.empty() && PathIdentity(output) == PathIdentity(jsonPath)) throw std::invalid_argument("A model/index output would overwrite the JSON output.");
             for (const auto& input : files) if (PathIdentity(output) == PathIdentity(input)) throw std::invalid_argument("Model and index outputs must not overwrite corpus files.");
@@ -1290,11 +1417,13 @@ Result Generate(const Options& options, ProgressCallback progress, const std::at
         }
     }
     std::vector<fs::path> corpus;
-    for (const auto& file : files) if (options.wordListPath.empty() || PathIdentity(file) != PathIdentity(options.wordListPath)) corpus.push_back(file);
-    if (corpus.empty()) throw std::invalid_argument("Provide corpus text in addition to the word list.");
+    for (const auto& file : files) if (!isOffensiveData(file) && (options.wordListPath.empty() || PathIdentity(file) != PathIdentity(options.wordListPath))) corpus.push_back(file);
+    if (corpus.empty()) throw std::invalid_argument("Provide corpus text in addition to vocabulary/offensive-word lists.");
     control.totalFiles = corpus.size(); for (const auto& file : corpus) control.totalBytes += fs::file_size(file);
     control.Report("Loading word list", 0); const WordList words(options, control);
-    const auto reservedBytes = words.EstimatedBytes() + 4ull * 1024 * 1024;
+    control.Report(options.removeOffensiveWords ? "Loading offensive-word list" : "Offensive-word removal disabled", 0);
+    const OffensiveList offensive(options, words, control);
+    const auto reservedBytes = words.EstimatedBytes() + offensive.EstimatedBytes() + 4ull * 1024 * 1024;
     if (options.memoryBytes <= reservedBytes + 2ull * 1024 * 1024)
         throw std::invalid_argument("Training memory is too small for the selected vocabulary; increase the memory budget.");
     const auto workingBytes = options.memoryBytes - reservedBytes;
@@ -1315,6 +1444,7 @@ Result Generate(const Options& options, ProgressCallback progress, const std::at
         if (ScriptCorpus(words.language)) { plan.identity.Add("Script-Corpus-v1"); plan.identity.Add(words.language); }
         if (options.useCache) { const auto content = FileHash(path, control); plan.identity.Add(&content.first, sizeof content.first); plan.identity.Add(&content.second, sizeof content.second); }
         if (words.enabled) { plan.identity.Add(words.language); plan.identity.Add(&words.hash.first, sizeof words.hash.first); plan.identity.Add(&words.hash.second, sizeof words.hash.second); }
+        if (offensive.enabled) { plan.identity.Add("Offensive-Filtered-v1"); plan.identity.Add(options.language); plan.identity.Add(&offensive.hash.first, sizeof offensive.hash.first); plan.identity.Add(&offensive.hash.second, sizeof offensive.hash.second); }
         plan.destination = options.useCache ? cache / (plan.identity.Text() + ".counts") : fs::path{};
         if (!SameSignature(plan.signature, SignatureFor(path))) throw std::runtime_error("Corpus file changed while processing: " + path.u8string());
     });
@@ -1354,7 +1484,7 @@ Result Generate(const Options& options, ProgressCallback progress, const std::at
             // Reserve the reader and spill writer together to avoid workers
             // deadlocking while each holds a reader and waits for a writer.
             StreamPermit permit(control, 2);
-            CountFile(corpus[job.file], words, counts, control, &job.range);
+            CountFile(corpus[job.file], words, offensive, counts, control, &job.range);
             counts.Flush();
         }
         plans[job.file].parts[job.part] = Merge(std::move(chunks), false, scratch, control);
