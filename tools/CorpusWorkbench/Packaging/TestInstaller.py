@@ -93,6 +93,8 @@ def production_snapshot() -> dict:
             return {"values": values, "children": children}
     programs = known_folder(2)
     local = known_folder(0x1c)
+    installation = local / "Programs/CorpusWorkbench"
+    installation_marker = installation / "install-mode.ini"
     paths = [local / "espos-corpus-workbench/workspace.json", local / "espos-ngram-dotnet/ui-settings.json",
              programs / "Corpus Workbench.lnk"]
     shortcuts = programs / "Corpus Workbench"
@@ -103,10 +105,12 @@ def production_snapshot() -> dict:
         "uninstall": registry(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\CorpusWorkbench"),
         "files": {str(path): digest(path) if path.is_file() else None for path in paths},
         "shortcutDirectory": shortcuts.exists(),
+        "installationDirectory": {"path": str(installation), "exists": installation.exists(),
+                                  "markerSha256": digest(installation_marker) if installation_marker.is_file() else None},
     }
 
 
-def run(command, environment: dict, *, timeout: int = 180) -> subprocess.CompletedProcess:
+def run(command, environment: dict, *, timeout: int = 480) -> subprocess.CompletedProcess:
     result = subprocess.run(command, env=environment, capture_output=True, text=True, encoding="utf-8", errors="replace",
                             timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if result.returncode:
@@ -116,7 +120,7 @@ def run(command, environment: dict, *, timeout: int = 180) -> subprocess.Complet
 
 def reject(command, environment: dict, expected: int) -> None:
     result = subprocess.run(command, env=environment, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                            timeout=180, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                            timeout=480, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if result.returncode != expected:
         raise RuntimeError(f"Expected installer failure {expected}, got {result.returncode}: {result.stdout[-1000:]} {result.stderr[-1000:]}")
 

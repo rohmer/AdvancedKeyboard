@@ -60,17 +60,28 @@ Function .onInit
     ${IfNot} ${Errors}
         StrCpy $Isolated "1"
     ${EndIf}
+    Call ValidateIsolation
+FunctionEnd
+
+Function ValidateIsolation
     StrCmp $Isolated "1" 0 initialized
     ; Test callers must supply a separate prefix. Never mark the normal
     ; per-user directory as an isolated installation by accident.
-    GetFullPathName $0 "$INSTDIR"
-    StrCmp $0 "$LOCALAPPDATA\Programs\CorpusWorkbench" 0 initialized
+    ; NSIS GetFullPathName can return empty for a nonexistent directory.
+    ; The Win32 API also resolves . and .. before that directory exists.
+    StrCmp $INSTDIR "$LOCALAPPDATA\Programs\CorpusWorkbench" isolated_default
+    System::Call 'kernel32::GetFullPathNameW(w "$INSTDIR", i ${NSIS_MAX_STRLEN}, w .r2, p 0)i.r3'
+    StrCmp $3 "0" isolated_default
+    StrCmp $2 "$LOCALAPPDATA\Programs\CorpusWorkbench" 0 initialized
+isolated_default:
     SetErrorLevel 2
     Abort
 initialized:
 FunctionEnd
 
 Section "Corpus Workbench" Application
+    ; Recheck after the directory page as well as before silent installation.
+    Call ValidateIsolation
     ; Upgrade only an installation carrying our product/ownership marker. An
     ; isolated run cannot uninstall a production installation or vice versa.
     IfFileExists "$INSTDIR\install-mode.ini" existing_installation check_directory
