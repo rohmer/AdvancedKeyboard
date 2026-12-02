@@ -1,0 +1,629 @@
+{
+  "version": 1,
+  "source": "User-provided model/index pairs and exported batch recipe",
+  "importedOn": "2026-12-02",
+  "method": "Verified NGTR v4/NGIX v2 byte-preserving import; no retraining or pruning",
+  "recipe": {
+    "filename": "Full Build.trie-recipe.json",
+    "sha256": "ff819f4134ec453d8075476137cc15ee5f66b37aa9e125c54464654462966026",
+    "format": "CorpusWorkbench.TrieRecipe",
+    "version": 1,
+    "settingsEvidence": "Settings recorded in the supplied recipe, matched by output basename. The recipe is not a build log."
+  },
+  "dataScope": "Model bytes, indexes and model settings only; original corpus text, local corpus/cache paths and raw recipe are not bundled.",
+  "sourceTerms": "No additional training-corpus provenance or license was supplied with these generated outputs.",
+  "models": [
+    {
+      "id": "corpus-ar-SA-16",
+      "sourceName": "arAR16.ngtr",
+      "sourceSHA256": "d905258dc288119fff4babb4e9f78c6aa1828fa8c70b51838cbc6fff4ac596de",
+      "sourceIndexSHA256": "dfee9b70b861e1d1fae36552f749a8db8d526c1bccfa1b1b6ba855e7e3e4e4de",
+      "recordedGenerationSettings": {
+        "Language": "ar",
+        "MaximumBytes": "16384",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-ar-SA-64",
+      "sourceName": "arAR64.ngtr",
+      "sourceSHA256": "44ae0e10e12ada89bb2a88e7926cca589d28d4cd71fee8ccbdfd4011c20183ff",
+      "sourceIndexSHA256": "29298b54aee1fff24083457584da3bb9b182238a03c78f44c7e991d35a1f21d0",
+      "recordedGenerationSettings": {
+        "Language": "ar",
+        "MaximumBytes": "65536",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-ar-SA-256",
+      "sourceName": "arAR256.ngtr",
+      "sourceSHA256": "e892d8ed79a0b295b4fa242f4ad71cdc0dc6344bf6dce438ccdd1ccd96da3d76",
+      "sourceIndexSHA256": "76c32517290f8f07f4b776902f6f557b81877f94f54af15e311c4654ea96e550",
+      "recordedGenerationSettings": {
+        "Language": "ar",
+        "MaximumBytes": "262104",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-ar-SA-4096",
+      "sourceName": "arAR4096.ngtr",
+      "sourceSHA256": "225ac68a694d3750c5cb28da82c4bce5fd7e2ffe9a46cb7fb868da2fea015634",
+      "sourceIndexSHA256": "1ace2b369fbc8c2d31bdcec20fe1573f3a5f12f991e49d9e284c213d70f49559",
+      "recordedGenerationSettings": {
+        "Language": "ar",
+        "MaximumBytes": "4194304",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-de-DE-16",
+      "sourceName": "deDE16.ngtr",
+      "sourceSHA256": "449d4ccf39ed3f6762aaa5b6722487f6d4cffab6d690bd442f1a490e6f495100",
+      "sourceIndexSHA256": "0f393c31c6c9419064e59df282ef1e38977d6a4abf6bb8ce8930104a6225139c",
+      "recordedGenerationSettings": {
+        "Language": "de",
+        "MaximumBytes": "16384",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-de-DE-64",
+      "sourceName": "deDE64.ngtr",
+      "sourceSHA256": "05f1f26193a9b77756335584cc3c854373005124a5104077031237869858c1b9",
+      "sourceIndexSHA256": "847177a461357a7696592b06df911a55c8a613a6eaf0a8900edb70f779b7e852",
+      "recordedGenerationSettings": {
+        "Language": "de",
+        "MaximumBytes": "65536",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-de-DE-256",
+      "sourceName": "deDE256.ngtr",
+      "sourceSHA256": "1e3347fec86004a1ce4ea837901e84e12cb3d1767a336080db6284bc21d683c4",
+      "sourceIndexSHA256": "c3d5d29565d235b80fe54fa76c42780c696ceb9125dbd08c0ade05695b962679",
+      "recordedGenerationSettings": {
+        "Language": "de",
+        "MaximumBytes": "262144",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-de-DE-4096",
+      "sourceName": "deDE4096.ngtr",
+      "sourceSHA256": "cd3f30684f09158bc5442da8764a3cf1b5bbf4050bbd13a7cf510b755c8bb264",
+      "sourceIndexSHA256": "27e9b98392dd72c2be92fdf6b0d6f67d247b8a4f5061695eff7ca2c83756e849",
+      "recordedGenerationSettings": {
+        "Language": "de",
+        "MaximumBytes": "4194000",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-el-GR-16",
+      "sourceName": "elEL16.ngtr",
+      "sourceSHA256": "ed6ef14a81f3aff93944275b82465dde3aec8550e013d3304ea5d8f70606d6ff",
+      "sourceIndexSHA256": "9c8cf3eef2ea94256305d7f6e44ab5ee208ea9a9b1ba31299d1877969b829fb4",
+      "recordedGenerationSettings": {
+        "Language": "el",
+        "MaximumBytes": "16384",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-el-GR-64",
+      "sourceName": "elEL64.ngtr",
+      "sourceSHA256": "f07d222b6f3b3aad15f1c9af8d02971130c8eedc57ef5ab15229c45c9e9312ba",
+      "sourceIndexSHA256": "630f9007cd9f07bcac86c3ed9a89828d8ec847db3df373b9bcdee8dba62e28cf",
+      "recordedGenerationSettings": {
+        "Language": "el",
+        "MaximumBytes": "65536",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-el-GR-256",
+      "sourceName": "elEL256.ngtr",
+      "sourceSHA256": "18d1f572e102765da254976e741e9bed5abd4876f3b66462e9ef21b1057cfb47",
+      "sourceIndexSHA256": "29fe0b2cc7e36cca8ec34695b3e32a24858a843fdc72ee60ecc7a75e1f44b027",
+      "recordedGenerationSettings": {
+        "Language": "el",
+        "MaximumBytes": "262144",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-el-GR-4096",
+      "sourceName": "elEL4096.ngtr",
+      "sourceSHA256": "27515642ada94932a68b986d0a9baf612d3fd72219edab408396bfb84c50d7e2",
+      "sourceIndexSHA256": "37cb3b1caa59f253d8cbb5ce293e6283f58f7f88f11a2729e012f442f51d5d6f",
+      "recordedGenerationSettings": {
+        "Language": "el",
+        "MaximumBytes": "4194000",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-en-US-16",
+      "sourceName": "enUS16.ngtr",
+      "sourceSHA256": "ced7d6a4812a519d5b16d34575a67e6d00bea569b8a73bf6ff54b5ebeda71f62",
+      "sourceIndexSHA256": "af4c4918b7c2eebbdd135638e803782c6681641f8cdfe72dcf3e88e9cc038742",
+      "recordedGenerationSettings": {
+        "Language": "en",
+        "MaximumBytes": "16384",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-en-US-64",
+      "sourceName": "enUS64.ngtr",
+      "sourceSHA256": "b8cd46967cef7648fa3884f7d6d9b80e9f1a94dc74c63797a9d1293065238228",
+      "sourceIndexSHA256": "1cf1978ea6b69323c67fccdcf37fc366a56784a161609fa0614f122ea933ee24",
+      "recordedGenerationSettings": {
+        "Language": "en",
+        "MaximumBytes": "65536",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-en-US-256",
+      "sourceName": "enUS256.ngtr",
+      "sourceSHA256": "b09ed33d8b71135f1aa51753455b02849acb2c52e37714ec33c87e9796d164ed",
+      "sourceIndexSHA256": "b6e879b86fb1d69fd0cfd079e19356b82063f25374f4b6d6d4a447f5af72c015",
+      "recordedGenerationSettings": {
+        "Language": "en",
+        "MaximumBytes": "262144",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-en-US-4096",
+      "sourceName": "enUS4096.ngtr",
+      "sourceSHA256": "c6c2f4890440ae8db8235918bc2db75b31df470bbbd6b121242ad4182afc7642",
+      "sourceIndexSHA256": "fc47340ef19deb0f6254e05597e0ee9da9a8419e15b2a11fb2e91c00da6c933e",
+      "recordedGenerationSettings": {
+        "Language": "en",
+        "MaximumBytes": "4194304",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-es-ES-16",
+      "sourceName": "esMX16.ngtr",
+      "sourceSHA256": "50956a6a2cdf6b15ed2a7a11bcfb581c4c058325ebf0069fa7b1af78197b6584",
+      "sourceIndexSHA256": "a25651c9fd2528f3bb9f57984abad22edc24b0e13918d5a5f4accf0247c2bf86",
+      "recordedGenerationSettings": {
+        "Language": "es",
+        "MaximumBytes": "16384",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-es-ES-64",
+      "sourceName": "esMX64.ngtr",
+      "sourceSHA256": "976883d29f48c0ab5c91dfc0ea3ba63a12b82ad9253edb0b5f48a2def5ea63b9",
+      "sourceIndexSHA256": "5ff0f637a4b08278ab9c6d29cbfd3527c13bc993ece17373630d8ddda79ec59e",
+      "recordedGenerationSettings": {
+        "Language": "es",
+        "MaximumBytes": "65536",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-es-ES-256",
+      "sourceName": "esMX256.ngtr",
+      "sourceSHA256": "a3e110d5ca996fc3e17f0232e58da1591c41dcfa0b54beb118680d546354c77a",
+      "sourceIndexSHA256": "f7bd9d581d0e1a0ee10d7e0f95f25484393b5dcd6655e29d213d4be16c1dc45a",
+      "recordedGenerationSettings": {
+        "Language": "es",
+        "MaximumBytes": "262144",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-es-ES-4096",
+      "sourceName": "esMX4096.ngtr",
+      "sourceSHA256": "a521db7aa82f0a4ebbf1954b889d365ca56461cb563ee1e8384952f350d39a4c",
+      "sourceIndexSHA256": "0faea72b79a3f971dd3850de63f004dfae343a1493c3a856cb684e3d2b17e1ef",
+      "recordedGenerationSettings": {
+        "Language": "es",
+        "MaximumBytes": "4194000",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-fr-FR-16",
+      "sourceName": "frFR16.ngtr",
+      "sourceSHA256": "ee695a95905c6366e1eefdde29f6e8f75212460228f290899679b7bf26e0c489",
+      "sourceIndexSHA256": "8db7c3ff259fc63890f18394d30e430295f8d9ecfc2ddd438e09780397173de9",
+      "recordedGenerationSettings": {
+        "Language": "fr",
+        "MaximumBytes": "16384",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-fr-FR-64",
+      "sourceName": "frFR64.ngtr",
+      "sourceSHA256": "57dfa3f6605a8c010008e9750bf301e56418866ea56a070b2cf3f7a8f83b1fd5",
+      "sourceIndexSHA256": "3c492c89c2fbb80dfc51de1e4a8a315636ad2fbbd89722e7380f9cce08bad6ea",
+      "recordedGenerationSettings": {
+        "Language": "fr",
+        "MaximumBytes": "65536",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-fr-FR-256",
+      "sourceName": "frFR256.ngtr",
+      "sourceSHA256": "1258e723de0995064f6df9f54ffcfa949cbe2c29691a6abfe6b834dabbd234b0",
+      "sourceIndexSHA256": "c2ff6a54b9e0a790d640e37d75a34e0f65cb10530eca8ce5ca73097040a25ff2",
+      "recordedGenerationSettings": {
+        "Language": "fr",
+        "MaximumBytes": "262144",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-fr-FR-4096",
+      "sourceName": "frFR4096.ngtr",
+      "sourceSHA256": "5ce936410097fe99d3d427595e59198cc147ad4a53042cf33190bd681e7056e9",
+      "sourceIndexSHA256": "10e0116f0641faa43624e5569f9fb83931c04df5a164014d43d55b6793d5f85f",
+      "recordedGenerationSettings": {
+        "Language": "fr",
+        "MaximumBytes": "4194000",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-hi-IN-16",
+      "sourceName": "hiHI16.ngtr",
+      "sourceSHA256": "f1942d92f88bde8107b0ebef3dd5c29a313b8090f18c8fb49d79f2fc964aebb8",
+      "sourceIndexSHA256": "a790d87c2c41130e5edf29e4542693e87c2ab0b42df9478337dfcb5e8fc9ba00",
+      "recordedGenerationSettings": {
+        "Language": "hi",
+        "MaximumBytes": "16384",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-hi-IN-64",
+      "sourceName": "hiHI64.ngtr",
+      "sourceSHA256": "028422eb7a144464a1148a5afa4a4a9ca2e68db95753c9314d526f46a5ad41e1",
+      "sourceIndexSHA256": "d78851356633f3d76f3711bdf038f988df130f234deafccb818e1d8c2405e2ed",
+      "recordedGenerationSettings": {
+        "Language": "hi",
+        "MaximumBytes": "65536",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-hi-IN-256",
+      "sourceName": "hiHI256.ngtr",
+      "sourceSHA256": "3dd34a82a5c969fe6a353216aed7624a86748676b7e57bc7afab7b9b8835ff55",
+      "sourceIndexSHA256": "5f6ef084214367227865ac2ae8836b77b47e16662d8c6bf8ec0c318a8caa30e9",
+      "recordedGenerationSettings": {
+        "Language": "hi",
+        "MaximumBytes": "262144",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-hi-IN-4096",
+      "sourceName": "hiHI4096.ngtr",
+      "sourceSHA256": "88ec046dac820fd6fab41619c05096ea87c20e50b6e2e44a04a8fd8f37a8cf67",
+      "sourceIndexSHA256": "15508232625b0d00546c68bc7e92ae65d8c25b47c762dc24b4d827b78a98ff3f",
+      "recordedGenerationSettings": {
+        "Language": "hi",
+        "MaximumBytes": "4194000",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-pt-PT-16",
+      "sourceName": "ptPT16.ngtr",
+      "sourceSHA256": "58c12d318b8d57aa0c0e04dc51498069716ad79a8d447fc66af5ee823f071ef1",
+      "sourceIndexSHA256": "c04525837c2f148067a56b6bd4c0725383996254596c2c964d13d8b2eeac0ee0",
+      "recordedGenerationSettings": {
+        "Language": "pt",
+        "MaximumBytes": "16384",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-pt-PT-64",
+      "sourceName": "ptPT64.ngtr",
+      "sourceSHA256": "52060bddc10f66f9e1698bea05d514c5c3cd5026abc12854a06e114d5359ab87",
+      "sourceIndexSHA256": "312290465e4ef6f2764915308253e7e164d700005833f2a3dc3270decf4ed0f5",
+      "recordedGenerationSettings": {
+        "Language": "pt",
+        "MaximumBytes": "65536",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-pt-PT-256",
+      "sourceName": "ptPT256.ngtr",
+      "sourceSHA256": "aef571f63e4f83cbf7e6f5b600c304bfd1fef0e46fb2847197226badc1724ebf",
+      "sourceIndexSHA256": "de44a52c03a2a395863f1404e14ce63e331d615e991cbd6d9e41cb721eb47d23",
+      "recordedGenerationSettings": {
+        "Language": "pt",
+        "MaximumBytes": "262144",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-pt-PT-4096",
+      "sourceName": "ptPT4096.ngtr",
+      "sourceSHA256": "92c3961d7decdca71aea3bfb83d2709640170969243e4a8439c4071abb191a81",
+      "sourceIndexSHA256": "272e1aa9c2a78c6f7e1e8d7a7a490e509ffaf40cc3063091b874074c68370b74",
+      "recordedGenerationSettings": {
+        "Language": "pt",
+        "MaximumBytes": "4194000",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-zh-CN-16",
+      "sourceName": "zhZH16.ngtr",
+      "sourceSHA256": "6b1d2e25d69c489d047620aa51ecc2fdea330c68b963d719b5e14bdc4ed44b73",
+      "sourceIndexSHA256": "91c2c95162e626327a3fa1a0f81ce9c196160fa5d97b45b18831e54f2a06f7b5",
+      "recordedGenerationSettings": {
+        "Language": "zh",
+        "MaximumBytes": "16384",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-zh-CN-64",
+      "sourceName": "zhZH64.ngtr",
+      "sourceSHA256": "16f92c61dcd46b8ad1ed2219927ad5d6c987b1a880d7f2d32e3d00f95c3d3c98",
+      "sourceIndexSHA256": "3aae84480b6d6f7a88e0c1ea2b5d7bd60cf204702616fb6f8051a5b65f954c23",
+      "recordedGenerationSettings": {
+        "Language": "zh",
+        "MaximumBytes": "65536",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-zh-CN-256",
+      "sourceName": "zhZH256.ngtr",
+      "sourceSHA256": "f1e7b84e434c2b00c6f5c36d4c293f4c756a124acfcb5dd023be418d8f68c987",
+      "sourceIndexSHA256": "52e50b92e7651b4ea478e14504d5f23bdfffbd61d3a448f4e9a7a812b3151ff3",
+      "recordedGenerationSettings": {
+        "Language": "zh",
+        "MaximumBytes": "262144",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    },
+    {
+      "id": "corpus-zh-CN-4096",
+      "sourceName": "zhZH4096.ngtr",
+      "sourceSHA256": "1ecf501b30070a84bfa774cdc1a87b11d00cdb46defeff60e46dbd183f1a04d0",
+      "sourceIndexSHA256": "c1885b08cec3f527c3b72a7d5c2f66ba6c99c8906e5412cbdfa77857888bbf0b",
+      "recordedGenerationSettings": {
+        "Language": "zh",
+        "MaximumBytes": "4194000",
+        "Unigrams": "",
+        "Bigrams": "",
+        "Trigrams": "",
+        "IncludeSubdirectories": true,
+        "Format": "radix",
+        "Smoothing": "modified-kn",
+        "RemoveOffensiveWords": true
+      }
+    }
+  ]
+}

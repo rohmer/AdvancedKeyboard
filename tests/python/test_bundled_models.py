@@ -27,7 +27,7 @@ def temporary_directory():
 
 
 class BundledGeneratorTests(unittest.TestCase):
-    def check_radix_profile(self, record, data, reserved_identity=None):
+    def check_radix_profile(self, record, data, reserved_identity=None, source_version=4):
         self.assertEqual(record["formatVersion"], 4)
         self.assertEqual(record["indexVersion"], 2)
         self.assertEqual(struct.unpack_from("<4sIII", data),
@@ -36,7 +36,7 @@ class BundledGeneratorTests(unittest.TestCase):
         self.assertEqual(record["sourceNodeCount"], record["nodeCount"])
         self.assertEqual(len(data), record["bytes"])
         self.assertEqual(hashlib.sha256(data).hexdigest(), record["sha256"])
-        self.assertEqual(record["sourceFormatVersion"], 3)
+        self.assertEqual(record["sourceFormatVersion"], source_version)
         self.assertGreaterEqual(record["sourceBytes"], 20)
         self.assertRegex(record["sourceSHA256"], r"\A[0-9a-f]{64}\Z")
         identity = 14695981039346656037
@@ -55,7 +55,7 @@ class BundledGeneratorTests(unittest.TestCase):
         self.assertEqual(record["id"], "builtin-en-us")
         self.assertEqual(record["language"], "en-US")
         data = (BUILTIN / "enUS16.ngtr").read_bytes()
-        index = self.check_radix_profile(record, data, "builtin-en-us")
+        index = self.check_radix_profile(record, data, "builtin-en-us", source_version=3)
         self.assertEqual((BUILTIN / "enUS16.ngix").read_bytes(), index)
         source = (BUILTIN.parent / "PredictionBuiltin.inc").read_text()
         for symbol, expected in (("kBuiltinTrie", data), ("kBuiltinIndex", index)):
@@ -67,18 +67,25 @@ class BundledGeneratorTests(unittest.TestCase):
     def test_every_bundled_profile_is_checked_radix_v4(self):
         catalog = json.loads(CATALOG.read_text())
         records = GENERATOR.selected_models(catalog, "all")
-        languages = {"en-US", "es-ES", "fr-FR", "de-DE", "el-GR", "ar-SA", "hi-IN", "zh-CN"}
+        languages = {"en-US", "es-ES", "fr-FR", "de-DE", "el-GR", "ar-SA", "hi-IN", "zh-CN", "pt-PT"}
         self.assertEqual({(record["language"], record["sizeKiB"]) for record in records},
-                         {(language, size) for language in languages for size in (16, 256)})
-        self.assertEqual(len(records), 16)
+                         {(language, size) for language in languages for size in (16, 64, 256, 4096)})
+        self.assertEqual(len(records), 36)
         self.assertEqual(len({record["id"] for record in records}), len(records))
         self.assertEqual(len({record["projectTrieId"] for record in records}), len(records))
         for record in records:
             with self.subTest(language=record["language"], sizeKiB=record["sizeKiB"]):
                 data = (CATALOG.parent / "models" / record["filename"]).read_bytes()
-                self.check_radix_profile(record, data)
-                # The original profiles remain nominal selections; exact payload
-                # and index sizes come from the losslessly compressed assets.
+                index = self.check_radix_profile(record, data)
+                self.assertEqual(record["sourceSHA256"], record["sha256"])
+                self.assertEqual(record["sourceIndexSHA256"], record["indexSHA256"])
+                self.assertEqual(record["sourceIndexBytes"], record["indexBytes"])
+                self.assertEqual(record["sourceIndexVersion"], 2)
+                self.assertEqual(record["indexFilename"], f'{record["language"]}-{record["sizeKiB"]}.ngix')
+                self.assertEqual((CATALOG.parent / "models" / record["indexFilename"]).read_bytes(), index)
+                self.assertEqual(record["payloadBytes"], len(data) + len(index))
+                self.assertEqual(record["budgetBytes"], record["sizeKiB"] * 1024)
+                self.assertLessEqual(record["payloadBytes"], record["budgetBytes"])
                 self.assertEqual(record["filename"], f'{record["language"]}-{record["sizeKiB"]}.ngtr')
 
     def test_selected_profiles_are_exact_and_deterministic(self):
@@ -107,13 +114,24 @@ class BundledGeneratorTests(unittest.TestCase):
 
     def test_none_and_explicit_all(self):
         catalog = json.loads(CATALOG.read_text())
-        self.assertEqual(len(GENERATOR.selected_models(catalog, "all")), 16)
+        self.assertEqual(len(GENERATOR.selected_models(catalog, "all")), 36)
         with temporary_directory() as temporary:
             output = Path(temporary) / "none.cpp"
             result = GENERATOR.generate(CATALOG, BUILDER, "none", output)
             self.assertEqual(result["count"], 0)
             self.assertIn("return nullptr", output.read_text())
             self.assertNotIn("trie_0", output.read_text())
+
+    def test_new_size_profiles_and_portuguese_select_without_changing_defaults(self):
+        catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
+        profiles = GENERATOR.selected_models(catalog, "en-US:64;pt-PT:4096")
+        self.assertEqual([(record["language"], record["sizeKiB"]) for record in profiles],
+                         [("en-US", 64), ("pt-PT", 4096)])
+        self.assertEqual(GENERATOR.selected_models(catalog, "en-US:16")[0]["sizeKiB"], 16)
+        for size in (0, 32, 128, 8192, True, "64"):
+            changed = dict(profiles[0], sizeKiB=size)
+            with self.subTest(size=size), self.assertRaises(ValueError):
+                GENERATOR.selected_models({"version": 1, "models": [changed]}, "all")
 
     def test_invalid_selection_does_not_replace_output(self):
         with temporary_directory() as temporary:
@@ -135,6 +153,8 @@ class BundledGeneratorTests(unittest.TestCase):
                 if record["sizeKiB"] == 256:
                     data = data[:-1] + bytes([data[-1] ^ 1])
                 (folder / "models" / record["filename"]).write_bytes(data)
+                (folder / "models" / record["indexFilename"]).write_bytes(
+                    (CATALOG.parent / "models" / record["indexFilename"]).read_bytes())
             catalog = folder / "catalog.json"
             catalog.write_text(json.dumps({"version": 1, "models": records}))
             output, report = folder / "models.cpp", folder / "models.json"
@@ -153,6 +173,8 @@ class BundledGeneratorTests(unittest.TestCase):
             (folder / "models").mkdir()
             (folder / "models" / original["filename"]).write_bytes(
                 (CATALOG.parent / "models" / original["filename"]).read_bytes())
+            (folder / "models" / original["indexFilename"]).write_bytes(
+                (CATALOG.parent / "models" / original["indexFilename"]).read_bytes())
             catalog = folder / "catalog.json"
             output, report = folder / "models.cpp", folder / "models.json"
             for key, value in (("formatVersion", 3), ("indexVersion", 1), ("indexSHA256", "0" * 64),
@@ -169,6 +191,33 @@ class BundledGeneratorTests(unittest.TestCase):
                 self.assertEqual(report.read_text(), "existing report")
                 self.assertEqual(list(folder.glob("*.tmp")), [])
 
+    def test_missing_or_corrupt_explicit_index_does_not_publish_assets(self):
+        original = GENERATOR.selected_models(json.loads(CATALOG.read_text()), "en-US:16")[0]
+        with temporary_directory() as temporary:
+            folder = Path(temporary)
+            (folder / "models").mkdir()
+            (folder / "models" / original["filename"]).write_bytes(
+                (CATALOG.parent / "models" / original["filename"]).read_bytes())
+            catalog = folder / "catalog.json"
+            catalog.write_text(json.dumps({"version": 1, "models": [original]}), encoding="utf-8")
+            output, report = folder / "models.cpp", folder / "models.json"
+            output.write_text("existing C++", encoding="utf-8")
+            report.write_text("existing report", encoding="utf-8")
+            sidecar = folder / "models" / original["indexFilename"]
+            for content in (None, b"NGIX malformed index"):
+                if content is not None:
+                    sidecar.write_bytes(content)
+                with self.subTest(index=content), self.assertRaisesRegex(ValueError, "index"):
+                    GENERATOR.generate(catalog, BUILDER, "en-US:16", output, report)
+                self.assertEqual(output.read_text(encoding="utf-8"), "existing C++")
+                self.assertEqual(report.read_text(encoding="utf-8"), "existing report")
+            # Catalogs that predate retained sidecars remain compatible.
+            old_record = dict(original)
+            del old_record["indexFilename"]
+            sidecar.unlink()
+            catalog.write_text(json.dumps({"version": 1, "models": [old_record]}), encoding="utf-8")
+            self.assertEqual(GENERATOR.generate(catalog, BUILDER, "en-US:16", output)["count"], 1)
+
     def test_catalog_rejects_path_escape_and_duplicate_profiles(self):
         for bad in ["../escape.ngtr", "..\\escape.ngtr", "/escape.ngtr", "nested/file.ngtr"]:
             record = json.loads(CATALOG.read_text())["models"][0]
@@ -178,6 +227,10 @@ class BundledGeneratorTests(unittest.TestCase):
         record = json.loads(CATALOG.read_text())["models"][0]
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             GENERATOR.selected_models({"version": 1, "models": [record, record]}, "all")
+        for bad in ["../escape.ngix", "..\\escape.ngix", "/escape.ngix", "nested/file.ngix", "C:escape.ngix", "file.ngtr"]:
+            changed = dict(record, indexFilename=bad)
+            with self.subTest(indexFilename=bad), self.assertRaises(ValueError):
+                GENERATOR.selected_models({"version": 1, "models": [changed]}, "all")
 
     def test_false_metadata_and_unsupported_catalog_are_rejected(self):
         record = json.loads(CATALOG.read_text())["models"][0]

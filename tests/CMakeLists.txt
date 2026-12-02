@@ -75,6 +75,15 @@ endif()
 add_test(NAME AdvancedKeyboardBundledModels COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_LIST_DIR}/python" -p test_bundled_models.py -v)
 set_tests_properties(AdvancedKeyboardBundledModels PROPERTIES TIMEOUT 90 LABELS "prediction;bundled;radix")
+add_executable(advanced_keyboard_bundled_runtime native/prediction/BundledModels.cpp)
+configure_keyboard_test(advanced_keyboard_bundled_runtime)
+target_link_libraries(advanced_keyboard_bundled_runtime PRIVATE ${prediction_target})
+add_test(NAME AdvancedKeyboardBundledRuntime COMMAND advanced_keyboard_bundled_runtime
+    "${advanced_keyboard_root}/models/bundled/models")
+set_tests_properties(AdvancedKeyboardBundledRuntime PROPERTIES TIMEOUT 90 LABELS "prediction;bundled;radix")
+add_test(NAME AdvancedKeyboardCorpusImport COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_LIST_DIR}/python" -p test_import_corpus.py -v)
+set_tests_properties(AdvancedKeyboardCorpusImport PROPERTIES TIMEOUT 90 LABELS "prediction;bundled;radix;tools")
 add_test(NAME AdvancedKeyboardBundledMigration COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${advanced_keyboard_root}/tools/RadixModel" -p test_rebuild_bundled_models.py -v)
 set_tests_properties(AdvancedKeyboardBundledMigration PROPERTIES TIMEOUT 90 LABELS "prediction;bundled;radix;tools")
