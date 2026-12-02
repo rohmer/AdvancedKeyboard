@@ -248,7 +248,7 @@ void refresh(KeyboardView& view, std::int32_t width, std::int32_t height)
                 // A normal row-height square restores the remaining span to
                 // Space. Tall/narrow custom sizes retain at least half of Space
                 // and center a smaller square without moving neighboring keys.
-                const auto square = std::min(bottom - top, std::max(1, (right - left) / 2));
+                const auto square = std::min(bottom - top, std::max<std::int32_t>(1, (right - left) / 2));
                 const auto boundary = left + square;
                 position_key(view.language_slot, language_key, view.shift, view.input_mode,
                              left, top + (bottom - top - square) / 2, square, square);
