@@ -578,6 +578,12 @@ void FieldEvent(lv_event_t* event)
         DeferHide(state);
     }
     else if (code == LV_EVENT_VALUE_CHANGED) {
+        if (state.target == field && state.language_menu &&
+            lv_advanced_keyboard_get_textarea_input_mode(field) == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC) {
+            auto* root = state.root; const auto instance = state.instance;
+            CloseLanguageMenu(state);
+            if (!Alive(root, instance)) return;
+        }
         for (auto* entry : state.spelling) if (entry->field == field) {
             entry->dirty = true;
             if (InTree(entry->label)) lv_obj_invalidate(entry->label);
@@ -838,7 +844,8 @@ void LanguageScreenChanged(lv_event_t* event)
 void CheckLanguageMenu(lv_timer_t* timer)
 {
     auto& state = *static_cast<State*>(lv_timer_get_user_data(timer));
-    if (!InTree(state.root) || !lv_obj_is_visible(state.root) || !state.target || state.languages.size() < 2)
+    if (!InTree(state.root) || !lv_obj_is_visible(state.root) || !state.target || state.languages.size() < 2 ||
+        lv_advanced_keyboard_get_textarea_input_mode(state.target) == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC)
         CloseLanguageMenu(state);
 }
 void OutsideLanguageMenu(lv_event_t* event)
@@ -874,7 +881,8 @@ void NoMenuFocus(lv_obj_t* object)
 void OpenLanguageMenu(void* context)
 {
     auto& state = *static_cast<State*>(context);
-    if (state.languages.size() < 2 || state.changing_language || lv_obj_is_hidden(state.root)) return;
+    if (state.languages.size() < 2 || state.changing_language || lv_obj_is_hidden(state.root) || !state.target ||
+        lv_advanced_keyboard_get_textarea_input_mode(state.target) == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC) return;
     if (state.language_menu) { CloseLanguageMenu(state); return; }
     auto* display = lv_obj_get_display(state.root);
     if (!display) return;

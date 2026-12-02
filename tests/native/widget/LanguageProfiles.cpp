@@ -45,7 +45,7 @@ lv_obj_t* Button(lv_obj_t* root, const char* text)
 void SelectMenu(lv_obj_t* keyboard, const char* name)
 {
     auto* button = lv_advanced_keyboard_get_language_button(keyboard);
-    Check(button != nullptr && !lv_obj_is_hidden(button), "Multiple profiles have no visible Lang key");
+    Check(button != nullptr && !lv_obj_is_hidden(button), "Multiple profiles have no visible language key");
     lv_obj_send_event(button, LV_EVENT_CLICKED, nullptr);
     auto* choice = Button(lv_layer_top(), name);
     Check(choice != nullptr, "Enabled language is missing from the language menu");
@@ -139,7 +139,9 @@ void Exercise(const char* french_path)
     Check(lv_advanced_keyboard_get_right_to_left(keyboard) && !lv_advanced_keyboard_get_predictor(keyboard), "Model-free RTL profile is incorrect");
     Check(lv_advanced_keyboard_set_textarea_input_mode(field, LV_ADVANCED_KEYBOARD_INPUT_NUMERIC), "Cannot choose numeric input mode");
     lv_textarea_set_text(field, "12.3"); lv_textarea_set_cursor_pos(field, 2);
-    SelectMenu(keyboard, "French");
+    Check(lv_advanced_keyboard_get_language_button(keyboard) &&
+        !lv_obj_is_visible(lv_advanced_keyboard_get_language_button(keyboard)), "Numeric mode retains a visible globe");
+    Check(lv_advanced_keyboard_set_language(keyboard, "fr-FR"), "Programmatic numeric language change failed");
     Check(lv_advanced_keyboard_get_textarea_input_mode(field) == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC &&
         !std::strcmp(lv_textarea_get_text(field), "12.3") && lv_textarea_get_cursor_pos(field) == 2 &&
         !lv_advanced_keyboard_get_right_to_left(keyboard), "Switching language changed numeric restrictions, text or direction");
@@ -151,8 +153,9 @@ void Exercise(const char* french_path)
     lv_obj_get_coords(lv_obj_get_child(lv_obj_get_child(keyboard, 0), 3), &close_bounds);
     lv_obj_get_coords(Button(lv_advanced_keyboard_get_keyboard(keyboard), "space"), &space_bounds);
     Check(language_bounds.x2 + 5 == space_bounds.x1 && language_bounds.y1 == space_bounds.y1 &&
-        language_bounds.y2 == space_bounds.y2 && language_bounds.y1 > close_bounds.y2,
-        "Lang is not an ordinary bottom-row key beside Space in the narrow Mandarin/Pinyin layout");
+        language_bounds.y2 == space_bounds.y2 && language_bounds.y1 > close_bounds.y2 &&
+        lv_area_get_width(&language_bounds) == lv_area_get_height(&language_bounds),
+        "Language globe is not a square bottom-row key beside Space in the narrow Mandarin/Pinyin layout");
     auto* lang = lv_advanced_keyboard_get_language_button(keyboard);
     lv_obj_send_event(lang, LV_EVENT_CLICKED, nullptr);
     Check(Button(lv_layer_top(), "Arabic"), "Popup was not opened before dismissal");

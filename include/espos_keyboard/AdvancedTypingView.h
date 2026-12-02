@@ -33,8 +33,8 @@ using CorrectionLookup = std::size_t (*)(void* context, std::string_view word,
     bool& preferred) noexcept;
 void set_typing_view_correction_lookup(lv_obj_t* view, CorrectionLookup lookup, void* context);
 using LanguageMenuHandler = void (*)(void* context);
-// The optional private Lang key belongs to the keyboard's bottom row beside
-// Space. Clearing its handler frees it; creating/updating retains field focus.
+// The optional private globe key belongs to the keyboard's bottom row beside
+// Space, hidden in numeric mode. Clearing its handler frees it; creating/updating retains field focus.
 bool set_typing_view_language_button(lv_obj_t* view, LanguageMenuHandler handler, void* context);
 lv_obj_t* typing_view_language_button(lv_obj_t* view);
 }

@@ -48,7 +48,7 @@ NGIX index; v2 does not. `use_builtin_trie` selects the optional English built-i
 dictionary without supplying spans. Empty spans with that flag false select a
 layout without prediction, including in prediction-disabled builds.
 
-With two or more profiles, an ordinary **Lang** key immediately left of Space
+With two or more profiles, a square **globe** key immediately left of Space
 opens a scrollable list of only the
 enabled languages. Choosing a row switches its layout, trie and RTL preference
 while preserving text, cursor, selected field and numeric/case restrictions.
@@ -56,10 +56,15 @@ Pending Pinyin composition is cleared. The popup uses ordinary objects, buttons
 and labels; no list, dropdown or flex layout is required. Closing the keyboard,
 switching targets or screens, or deleting either owner dismisses the menu.
 The field's authored font remains intact and must cover the enabled scripts.
-Lang shares the other keys' height, spacing, colors, radius and font. Space
-remains the widest key. The numeric bottom row is Lang, decimal, zero and Delete;
-all ten digits remain available. The key is reused across language, case, symbol
-page, input-mode and size changes. It does not consume suggestion-bar space.
+The globe shares the other keys' normal height, spacing, colors and radius. Its
+small icon uses core LVGL rectangle drawing, independent of font coverage. The
+square uses less of Space's allocation, leaving Space as the widest key at
+ordinary sizes. Tall/narrow custom sizes clamp and vertically center the square
+while retaining at least half of Space. Numeric mode hides the globe and retains
+the original 12-key layout, including decimal, zero and Delete on its bottom row.
+Entering numeric mode or switching to a numeric field closes the language menu.
+Returning to text entry reuses the same globe button. The key is reused across
+language, case, symbol page, input-mode and size changes. It does not consume suggestion-bar space.
 
 Only the active profile retains a prediction workspace. A new workspace is
 prepared before the previous one is released so a failed allocation leaves the

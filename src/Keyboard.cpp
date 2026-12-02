@@ -74,7 +74,7 @@ constexpr Key numeric_row4[] = {number_key("."), number_key("0"),
     {"delete", LV_SYMBOL_BACKSPACE, 1, {ActionType::Backspace, nullptr, no_layout}, {ActionType::None, nullptr, no_layout}}};
 constexpr detail::Row numeric_rows[] = {{0, numeric_row1, 3}, {0, numeric_row2, 3}, {0, numeric_row3, 3}, {0, numeric_row4, 3}};
 constexpr Layout numeric_layout{numeric_rows, 4, no_layout};
-constexpr Key language_key{"language", "Lang", 1.5f,
+constexpr Key language_key{"language", "", 1,
     {ActionType::None, nullptr, no_layout}, {ActionType::None, nullptr, no_layout}};
 
 struct Language {
@@ -231,34 +231,27 @@ void refresh(KeyboardView& view, std::int32_t width, std::int32_t height)
     const double horizontal_scale = static_cast<double>(width) / (view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC ? 3 : view.language->definition->width);
     const double vertical_scale = static_cast<double>(height) / layout.row_count;
     std::size_t slot = 0;
+    if (view.language_slot.button) lv_obj_set_hidden(view.language_slot.button,
+        view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC);
 
     for (std::size_t row = 0; row < layout.row_count; ++row) {
         const auto& definition = layout.rows[row];
         const auto top = static_cast<std::int32_t>(row * vertical_scale + 0.5);
         const auto bottom = static_cast<std::int32_t>((row + 1) * vertical_scale + 0.5);
         double position = definition.offset;
-        // Numeric mode has no Space. Give its last row four equal ordinary
-        // keys while preserving all twelve existing numeric actions.
-        const bool numeric_language = view.language_slot.button &&
-            view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC && row + 1 == layout.row_count;
-        const double row_scale = numeric_language ? static_cast<double>(width) / 4 : horizontal_scale;
-        if (numeric_language) {
-            const auto right = static_cast<std::int32_t>(row_scale + 0.5);
-            position_key(view.language_slot, language_key, view.shift, view.input_mode,
-                         0, top, right, bottom - top);
-            position = 1;
-        }
         for (std::size_t index = 0; index < definition.key_count; ++index) {
             const auto& key = definition.keys[index];
-            auto left = static_cast<std::int32_t>(position * row_scale + 0.5);
+            auto left = static_cast<std::int32_t>(position * horizontal_scale + 0.5);
             position += key.width;
-            const auto right = static_cast<std::int32_t>(position * row_scale + 0.5);
+            const auto right = static_cast<std::int32_t>(position * horizontal_scale + 0.5);
             if (view.language_slot.button && !std::strcmp(key.id, "space")) {
-                // Split Space's original allocation, leaving every neighboring
-                // key fixed. Space remains the widest key in all stock layouts.
-                const auto boundary = static_cast<std::int32_t>((position - key.width + language_key.width) * row_scale + 0.5);
+                // A normal row-height square restores the remaining span to
+                // Space. Tall/narrow custom sizes retain at least half of Space
+                // and center a smaller square without moving neighboring keys.
+                const auto square = std::min(bottom - top, std::max(1, (right - left) / 2));
+                const auto boundary = left + square;
                 position_key(view.language_slot, language_key, view.shift, view.input_mode,
-                             left, top, boundary - left, bottom - top);
+                             left, top + (bottom - top - square) / 2, square, square);
                 left = boundary;
             }
             position_key(view.slots[slot++], key, view.shift, view.input_mode, left, top, right - left, bottom - top);
@@ -638,6 +631,33 @@ void on_language_button(lv_event_t* event)
     if (view.language_handler) view.language_handler(view.language_context);
 }
 
+void draw_language_globe(lv_event_t* event)
+{
+    auto* button = lv_event_get_current_target_obj(event);
+    lv_area_t bounds; lv_obj_get_coords(button, &bounds);
+    const auto diameter = std::min<std::int32_t>(16, std::min(lv_area_get_width(&bounds), lv_area_get_height(&bounds)) - 8);
+    if (diameter < 6) return;
+    const auto left = bounds.x1 + (lv_area_get_width(&bounds) - diameter) / 2;
+    const auto top = bounds.y1 + (lv_area_get_height(&bounds) - diameter) / 2;
+    lv_area_t globe{left, top, left + diameter - 1, top + diameter - 1};
+    auto* layer = lv_event_get_layer(event);
+    lv_draw_rect_dsc_t outline; lv_draw_rect_dsc_init(&outline);
+    outline.bg_opa = LV_OPA_TRANSP;
+    outline.border_color = lv_obj_get_style_text_color(button, LV_PART_MAIN);
+    outline.border_opa = lv_obj_get_style_text_opa(button, LV_PART_MAIN);
+    outline.border_width = 1; outline.radius = LV_RADIUS_CIRCLE;
+    lv_draw_rect(layer, &outline, &globe);
+    // Rounded borders form a meridian; a one-pixel fill forms the equator.
+    // These core rectangle primitives work with every keyboard font and add
+    // no icon assets, font glyphs or private LVGL widget objects.
+    auto meridian = globe; meridian.x1 += diameter / 4; meridian.x2 -= diameter / 4;
+    lv_draw_rect(layer, &outline, &meridian);
+    lv_draw_rect_dsc_t line; lv_draw_rect_dsc_init(&line);
+    line.bg_color = outline.border_color; line.bg_opa = outline.border_opa;
+    lv_area_t equator{globe.x1 + 1, globe.y1 + diameter / 2, globe.x2 - 1, globe.y1 + diameter / 2};
+    lv_draw_rect(layer, &line, &equator);
+}
+
 void on_size(lv_event_t* event)
 {
     auto& view = *static_cast<KeyboardView*>(lv_event_get_user_data(event));
@@ -774,7 +794,8 @@ bool set_keyboard_language_button(lv_obj_t* keyboard, KeyboardLanguageHandler ha
             lv_obj_get_style_text_font(sample, LV_PART_MAIN)};
         auto* button = create_key(keyboard, language_key.label, 1, 1, style);
         if (!button) return false;
-        if (!lv_obj_add_event_cb(button, on_language_button, LV_EVENT_CLICKED, view)) {
+        if (!lv_obj_add_event_cb(button, on_language_button, LV_EVENT_CLICKED, view) ||
+            !lv_obj_add_event_cb(button, draw_language_globe, LV_EVENT_DRAW_MAIN, nullptr)) {
             lv_obj_delete(button); return false;
         }
         view->language_slot = {button, lv_obj_get_child(button, 0), &language_key};

@@ -33,9 +33,12 @@ the widget configuration examples in [BUILD.md](../BUILD.md).
 The same configuration builds `AdvancedKeyboardLanguageSelectorPublicC`, which
 exercises model-free language switching and safe target deletion through the C
 API, including with prediction disabled. It verifies the ordinary bottom-row
-Lang key across all languages, case/numeric modes and symbol pages at 320/640
-pixels: Space adjacency, ordinary styles, key bounds, no overlaps, numeric
-actions, stable key ownership and unchanged suggestion-bar children.
+globe key across all languages, case/numeric modes and symbol pages at 320/640
+pixels: square geometry, Space adjacency, ordinary styles, key bounds, no overlaps, numeric
+actions, stable hidden numeric key ownership and unchanged suggestion-bar children.
+Numeric mode restores the original 12-key geometry, suppresses synthetic menu
+clicks and closes any open menu on target/mode changes. A tall,
+narrow custom size checks safe square clamping and practical neighboring targets.
 Prediction-enabled builds with the
 built-in model also provide `AdvancedKeyboardLanguageProfiles`: repeated real
 language-menu changes between separate English/French dictionaries, allocation

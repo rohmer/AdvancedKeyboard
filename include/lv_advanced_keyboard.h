@@ -41,7 +41,8 @@ const char* lv_advanced_keyboard_language_name(size_t index);
  * supported language is allowed. Invalid profiles or allocation failures leave
  * the previous configuration unchanged. A NULL initial_language keeps the
  * current language when available, otherwise it selects the first profile.
- * More than one profile shows a Lang button with only the configured choices.
+ * More than one profile shows a square globe key beside Space, opening only
+ * the configured language choices. Numeric mode hides it and closes its menu.
  * Selecting a menu choice emits VALUE_CHANGED with its static language ID.
  * set_language() also selects the matching profile while profiles are present.
  * count == 0 clears profiles and their predictor, preserving layout/text/caret;
@@ -61,7 +62,8 @@ bool lv_advanced_keyboard_set_language_profiles(lv_obj_t* object,
     const char* initial_language);
 size_t lv_advanced_keyboard_get_language_profile_count(lv_obj_t* object);
 const char* lv_advanced_keyboard_get_language_profile_language(lv_obj_t* object, size_t index);
-/* Borrowed button pointer, NULL in single-language mode. Do not delete it. */
+/* Borrowed button pointer, NULL in single-language mode, hidden in numeric mode.
+ * Do not delete it. Returning to text mode reuses the same button. */
 lv_obj_t* lv_advanced_keyboard_get_language_button(lv_obj_t* object);
 /* Logical Unicode order is preserved. Arabic/Urdu start with RTL enabled;
  * switching to other layouts starts LTR. Applies direction to the active field

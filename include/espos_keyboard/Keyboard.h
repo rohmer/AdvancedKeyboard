@@ -29,8 +29,8 @@ void commit_en_us_keyboard_text(lv_obj_t* keyboard);
 void set_keyboard_input_mode(lv_obj_t* keyboard, lv_advanced_keyboard_input_mode_t mode);
 lv_advanced_keyboard_input_mode_t keyboard_input_mode(lv_obj_t* keyboard);
 
-// An optional ordinary key immediately left of Space. Numeric mode keeps it
-// on the bottom row beside '.', '0' and Delete. One key is allocated lazily,
+// An optional square globe key immediately left of Space, hidden in numeric
+// mode. One key is allocated lazily,
 // reused by every layout and freed when the handler is cleared. It retains the
 // external editor's focus and never emits text input. Call on the LVGL thread.
 using KeyboardLanguageHandler = void (*)(void* context);

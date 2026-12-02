@@ -35,33 +35,44 @@ static lv_obj_t* space_button(lv_obj_t* grid)
     return NULL;
 }
 
-static int grid_geometry(lv_obj_t* keyboard, bool numeric)
+static int grid_geometry(lv_obj_t* keyboard, bool numeric, bool constrained)
 {
     lv_obj_t* grid = lv_advanced_keyboard_get_keyboard(keyboard);
     lv_obj_t* language = lv_advanced_keyboard_get_language_button(keyboard);
-    lv_obj_t* neighbor = numeric ? find_button(grid, ".") : space_button(grid);
+    lv_obj_t* neighbor;
     lv_area_t lang_area, neighbor_area, grid_area;
     uint32_t index, other_index, visible = 0;
-    CHECK(grid && language && neighbor && lv_obj_is_visible(language));
+    lv_obj_update_layout(lv_screen_active());
+    neighbor = numeric ? find_button(grid, ".") : space_button(grid);
+    CHECK(grid && language && neighbor);
+    CHECK(lv_obj_is_visible(language) == !numeric);
     CHECK(lv_obj_get_parent(language) == grid);
+    CHECK(lv_obj_has_class(language, &lv_button_class) && !strlen(lv_label_get_text(lv_obj_get_child(language, 0))));
     CHECK(!lv_obj_is_click_focusable(language) && !lv_obj_get_group(language));
     CHECK(lv_obj_get_child_count(keyboard) == 2);
     CHECK(find_button(lv_obj_get_child(keyboard, 0), "Lang") == NULL);
     lv_obj_update_layout(lv_screen_active());
     lv_obj_get_coords(language, &lang_area); lv_obj_get_coords(neighbor, &neighbor_area); lv_obj_get_coords(grid, &grid_area);
-    CHECK(lang_area.x2 + 5 == neighbor_area.x1 && lang_area.y1 == neighbor_area.y1 && lang_area.y2 == neighbor_area.y2);
-    CHECK(lv_color_eq(lv_obj_get_style_bg_color(language, LV_PART_MAIN), lv_obj_get_style_bg_color(neighbor, LV_PART_MAIN)));
-    CHECK(lv_color_eq(lv_obj_get_style_text_color(language, LV_PART_MAIN), lv_obj_get_style_text_color(neighbor, LV_PART_MAIN)));
-    CHECK(lv_obj_get_style_radius(language, LV_PART_MAIN) == lv_obj_get_style_radius(neighbor, LV_PART_MAIN));
-    CHECK(lv_obj_get_style_text_font(language, LV_PART_MAIN) == lv_obj_get_style_text_font(neighbor, LV_PART_MAIN));
-    if (numeric) CHECK(lv_area_get_width(&lang_area) == lv_area_get_width(&neighbor_area));
+    if (!numeric) {
+        CHECK(lv_area_get_width(&lang_area) == lv_area_get_height(&lang_area));
+        CHECK(lang_area.x2 + 5 == neighbor_area.x1);
+        if (!constrained) CHECK(lang_area.y1 == neighbor_area.y1 && lang_area.y2 == neighbor_area.y2);
+        else {
+            int32_t center_delta = lang_area.y1 + lang_area.y2 - neighbor_area.y1 - neighbor_area.y2;
+            CHECK(center_delta >= -1 && center_delta <= 1 && lang_area.y1 >= neighbor_area.y1 && lang_area.y2 <= neighbor_area.y2);
+        }
+        CHECK(lv_color_eq(lv_obj_get_style_bg_color(language, LV_PART_MAIN), lv_obj_get_style_bg_color(neighbor, LV_PART_MAIN)));
+        CHECK(lv_color_eq(lv_obj_get_style_text_color(language, LV_PART_MAIN), lv_obj_get_style_text_color(neighbor, LV_PART_MAIN)));
+        CHECK(lv_obj_get_style_radius(language, LV_PART_MAIN) == lv_obj_get_style_radius(neighbor, LV_PART_MAIN));
+        CHECK(lv_obj_get_style_text_font(language, LV_PART_MAIN) == lv_obj_get_style_text_font(neighbor, LV_PART_MAIN));
+    }
     for (index = 0; index < lv_obj_get_child_count(grid); ++index) {
         lv_obj_t* key = lv_obj_get_child(grid, index);
         lv_area_t area;
         if (!lv_obj_is_visible(key)) continue;
         ++visible; lv_obj_get_coords(key, &area);
-        CHECK(area.x1 >= grid_area.x1 && area.x2 <= grid_area.x2 && area.y1 >= grid_area.y1 && area.y2 <= lang_area.y2);
-        if (!numeric && key != neighbor) CHECK(lv_obj_get_width(neighbor) > lv_obj_get_width(key));
+        CHECK(area.x1 >= grid_area.x1 && area.x2 <= grid_area.x2 && area.y1 >= grid_area.y1 && area.y2 <= grid_area.y2);
+        if (!numeric && !constrained && key != neighbor) CHECK(lv_obj_get_width(neighbor) > lv_obj_get_width(key));
         for (other_index = index + 1; other_index < lv_obj_get_child_count(grid); ++other_index) {
             lv_obj_t* other = lv_obj_get_child(grid, other_index);
             lv_area_t other_area;
@@ -71,8 +82,15 @@ static int grid_geometry(lv_obj_t* keyboard, bool numeric)
         }
     }
     if (numeric) {
-        CHECK(visible == 13 && !space_button(grid) && find_button(grid, LV_SYMBOL_BACKSPACE));
+        static const char* bottom_captions[] = {".", "0", LV_SYMBOL_BACKSPACE};
+        CHECK(visible == 12 && !space_button(grid) && find_button(grid, LV_SYMBOL_BACKSPACE));
         for (index = 0; index < 10; ++index) { char digit[2] = {(char)('0' + index), 0}; CHECK(find_button(grid, digit)); }
+        for (index = 0; index < 3; ++index) {
+            char digit[2] = {(char)('1' + index), 0};
+            lv_obj_t* top = find_button(grid, digit);
+            lv_obj_t* bottom = find_button(grid, bottom_captions[index]);
+            CHECK(top && bottom && lv_obj_get_x(top) == lv_obj_get_x(bottom) && lv_obj_get_width(top) == lv_obj_get_width(bottom));
+        }
     }
     return 0;
 }
@@ -98,20 +116,30 @@ static int all_layouts(lv_display_t* display, lv_obj_t* keyboard, lv_obj_t* fiel
                 CHECK(lv_advanced_keyboard_set_textarea_input_mode(field, (lv_advanced_keyboard_input_mode_t)mode_index));
                 lv_textarea_set_text(field, "123"); lv_textarea_set_cursor_pos(field, 2);
                 CHECK(lv_advanced_keyboard_get_language_button(keyboard) == language);
-                CHECK(grid_geometry(keyboard, mode_index == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC) == 0);
+                CHECK(grid_geometry(keyboard, mode_index == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC, false) == 0);
                 CHECK(lv_obj_get_child_count(lv_obj_get_child(keyboard, 0)) == bar_count);
                 if (mode_index == LV_ADVANCED_KEYBOARD_INPUT_ALPHANUMERIC) {
                     lv_obj_t* symbols = find_button(lv_advanced_keyboard_get_keyboard(keyboard), "#@!");
                     CHECK(symbols); lv_obj_send_event(symbols, LV_EVENT_CLICKED, NULL);
-                    CHECK(grid_geometry(keyboard, false) == 0);
+                    CHECK(grid_geometry(keyboard, false, false) == 0);
                     symbols = find_button(lv_advanced_keyboard_get_keyboard(keyboard), "=\\<");
                     CHECK(symbols); lv_obj_send_event(symbols, LV_EVENT_CLICKED, NULL);
-                    CHECK(grid_geometry(keyboard, false) == 0);
+                    CHECK(grid_geometry(keyboard, false, false) == 0);
                 }
                 CHECK(lv_advanced_keyboard_get_textarea(keyboard) == field && !strcmp(lv_textarea_get_text(field), "123") && lv_textarea_get_cursor_pos(field) == 2);
             }
         }
     }
+    /* An intentionally tall/narrow custom size must retain square bounds and
+     * positive neighboring targets rather than consuming all of Space. */
+    lv_display_set_resolution(display, 160, 640);
+    lv_obj_set_size(keyboard, 160, 560); lv_obj_align(keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
+    CHECK(lv_advanced_keyboard_set_language(keyboard, "en-US"));
+    CHECK(lv_advanced_keyboard_set_textarea_input_mode(field, LV_ADVANCED_KEYBOARD_INPUT_ALPHANUMERIC));
+    CHECK(grid_geometry(keyboard, false, true) == 0);
+    CHECK(lv_obj_get_width(space_button(lv_advanced_keyboard_get_keyboard(keyboard))) >= 28);
+    CHECK(lv_advanced_keyboard_set_textarea_input_mode(field, LV_ADVANCED_KEYBOARD_INPUT_NUMERIC));
+    CHECK(grid_geometry(keyboard, true, true) == 0);
     CHECK(lv_advanced_keyboard_set_textarea_input_mode(field, LV_ADVANCED_KEYBOARD_INPUT_ALPHANUMERIC));
     return 0;
 }
@@ -158,6 +186,27 @@ int main(void)
         CHECK(strcmp(lv_textarea_get_text(field), "keep this") == 0 && lv_textarea_get_cursor_pos(field) == 2);
         CHECK(lv_advanced_keyboard_get_textarea(keyboard) == field);
         CHECK(lv_obj_get_child_count(lv_layer_top()) == overlays);
+    }
+    {
+        lv_obj_t* globe = lv_advanced_keyboard_get_language_button(keyboard);
+        lv_obj_t* numeric_field;
+        lv_obj_send_event(globe, LV_EVENT_CLICKED, NULL);
+        CHECK(find_button(lv_layer_top(), "Arabic"));
+        CHECK(lv_advanced_keyboard_set_textarea_input_mode(field, LV_ADVANCED_KEYBOARD_INPUT_NUMERIC));
+        CHECK(lv_obj_get_child_count(lv_layer_top()) == overlays && !lv_obj_is_visible(globe));
+        lv_obj_send_event(globe, LV_EVENT_CLICKED, NULL);
+        CHECK(lv_obj_get_child_count(lv_layer_top()) == overlays);
+        CHECK(lv_advanced_keyboard_set_textarea_input_mode(field, LV_ADVANCED_KEYBOARD_INPUT_ALPHANUMERIC));
+        CHECK(lv_advanced_keyboard_get_language_button(keyboard) == globe && lv_obj_is_visible(globe));
+        numeric_field = lv_textarea_create(lv_screen_active()); CHECK(numeric_field);
+        CHECK(lv_advanced_keyboard_set_textarea_input_mode(numeric_field, LV_ADVANCED_KEYBOARD_INPUT_NUMERIC));
+        lv_obj_send_event(globe, LV_EVENT_CLICKED, NULL);
+        CHECK(find_button(lv_layer_top(), "Arabic"));
+        CHECK(lv_advanced_keyboard_set_textarea(keyboard, numeric_field));
+        CHECK(lv_obj_get_child_count(lv_layer_top()) == overlays && !lv_obj_is_visible(globe));
+        CHECK(lv_advanced_keyboard_set_textarea(keyboard, field));
+        CHECK(lv_advanced_keyboard_get_language_button(keyboard) == globe && lv_obj_is_visible(globe));
+        lv_obj_delete(numeric_field);
     }
     CHECK(all_layouts(display, keyboard, field) == 0);
     lv_display_set_resolution(display, 320, 240);
