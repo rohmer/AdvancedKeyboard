@@ -40,7 +40,6 @@ struct TypingView {
     lv_obj_t* preedit = nullptr;
     lv_obj_t* previous_page = nullptr;
     lv_obj_t* next_page = nullptr;
-    lv_obj_t* language_button = nullptr;
     lv_timer_t* timer = nullptr;
     SuggestionLookup lookup = nullptr;
     void* context = nullptr;
@@ -50,8 +49,6 @@ struct TypingView {
     void* boundary_context = nullptr;
     DismissHandler dismiss = nullptr;
     void* dismiss_context = nullptr;
-    LanguageMenuHandler language_menu = nullptr;
-    void* language_context = nullptr;
     bool processing_insert = false;
     bool right_to_left = false;
     bool direction_owned = false, direction_existed = false, applying_direction = false;
@@ -151,10 +148,8 @@ void layout(TypingView& view, std::int32_t width, std::int32_t height)
     const auto keyboard_height = height - bar_height;
     const auto close_width = std::min<std::int32_t>(std::max<std::int32_t>(1, width - slot_count),
         std::max<std::int32_t>(32, std::min<std::int32_t>(46, bar_height)));
-    const auto language_width = view.language_button && width > close_width + slot_count
-        ? std::min<std::int32_t>(64, width - close_width - slot_count) : 0;
-    const auto page_width = ime ? std::min<std::int32_t>(28, (width - close_width - language_width) / 5) : 0;
-    const auto suggestions_width = width - close_width - language_width - page_width * 2;
+    const auto page_width = ime ? std::min<std::int32_t>(28, (width - close_width) / 5) : 0;
+    const auto suggestions_width = width - close_width - page_width * 2;
     lv_obj_set_pos(view.bar, 0, 0);
     lv_obj_set_size(view.bar, width, bar_height);
     lv_obj_set_pos(view.keyboard, 0, height - keyboard_height);
@@ -168,17 +163,12 @@ void layout(TypingView& view, std::int32_t width, std::int32_t height)
     }
     if (view.preedit) {
         lv_obj_set_hidden(view.preedit, !ime); lv_obj_set_hidden(view.previous_page, !ime); lv_obj_set_hidden(view.next_page, !ime);
-        lv_obj_set_pos(view.preedit, 5, 0); lv_obj_set_size(view.preedit, std::max<std::int32_t>(1, width - close_width - language_width - 5), preedit_height);
+        lv_obj_set_pos(view.preedit, 5, 0); lv_obj_set_size(view.preedit, std::max<std::int32_t>(1, width - close_width - 5), preedit_height);
         lv_obj_set_pos(view.previous_page, 0, preedit_height); lv_obj_set_size(view.previous_page, page_width, bar_height - preedit_height);
         lv_obj_set_pos(view.next_page, page_width + suggestions_width, preedit_height); lv_obj_set_size(view.next_page, page_width, bar_height - preedit_height);
     }
     lv_obj_set_pos(view.close, width - close_width, 0);
     lv_obj_set_size(view.close, close_width, bar_height);
-    if (view.language_button) {
-        lv_obj_set_hidden(view.language_button, language_width == 0);
-        lv_obj_set_pos(view.language_button, width - close_width - language_width, 0);
-        lv_obj_set_size(view.language_button, std::max<std::int32_t>(1, language_width), bar_height);
-    }
 }
 
 void show_slot(SuggestionSlot& slot, std::size_t length, bool preferred = false)
@@ -866,40 +856,15 @@ void set_typing_view_dismiss_handler(lv_obj_t* root, DismissHandler handler, voi
     }
 }
 
-namespace {
-void on_language_button(lv_event_t* event)
-{
-    auto& view = *static_cast<TypingView*>(lv_event_get_user_data(event));
-    if (view.language_menu) view.language_menu(view.language_context);
-}
-}
-
 bool set_typing_view_language_button(lv_obj_t* root, LanguageMenuHandler handler, void* context)
 {
     auto* view = data(root); if (!view) return false;
-    if (handler && !view->language_button) {
-        const auto* font = lv_obj_get_style_text_font(view->slots[0].button, LV_PART_MAIN);
-        const KeyStyle style{lv_color_hex(0xd7e0ed), lv_color_hex(0x1e2c41), 0, font};
-        auto* button = create_key(view->bar, "Lang", 1, 1, style);
-        if (!button) return false;
-        if (!lv_obj_add_event_cb(button, on_language_button, LV_EVENT_CLICKED, view)) {
-            lv_obj_delete(button); return false;
-        }
-        view->language_button = button;
-    }
-    view->language_menu = handler; view->language_context = context;
-    if (!handler && view->language_button) {
-        auto* button = view->language_button; view->language_button = nullptr;
-        lv_obj_delete(button);
-    }
-    const auto width = lv_obj_get_content_width(root), height = lv_obj_get_content_height(root);
-    if (width >= slot_count && height >= 2) layout(*view, width, height);
-    return true;
+    return set_keyboard_language_button(view->keyboard, handler, context);
 }
 
 lv_obj_t* typing_view_language_button(lv_obj_t* root)
 {
-    const auto* view = data(root); return view ? view->language_button : nullptr;
+    const auto* view = data(root); return view ? keyboard_language_button(view->keyboard) : nullptr;
 }
 
 }  // namespace espos::keyboard::view

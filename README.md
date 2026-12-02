@@ -70,7 +70,8 @@ model is a separate choice. The default built-in model is a small English model.
 
 Applications can configure `lv_advanced_keyboard_set_language_profiles()` to
 bind each enabled layout to its own trie/index spans and RTL preference. Two or
-more profiles add a **Lang** key to the suggestion bar. Its menu lists only those
+more profiles add an ordinary **Lang** key immediately left of Space in the
+keyboard's bottom row. Numeric mode keeps Lang beside the decimal key. Its menu lists only those
 languages; choosing one switches the layout and dictionary together while
 retaining the active textarea, text, Unicode cursor and input restriction.
 Selection can be repeated without retaining inference workspaces for inactive

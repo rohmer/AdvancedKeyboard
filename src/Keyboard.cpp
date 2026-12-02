@@ -74,6 +74,8 @@ constexpr Key numeric_row4[] = {number_key("."), number_key("0"),
     {"delete", LV_SYMBOL_BACKSPACE, 1, {ActionType::Backspace, nullptr, no_layout}, {ActionType::None, nullptr, no_layout}}};
 constexpr detail::Row numeric_rows[] = {{0, numeric_row1, 3}, {0, numeric_row2, 3}, {0, numeric_row3, 3}, {0, numeric_row4, 3}};
 constexpr Layout numeric_layout{numeric_rows, 4, no_layout};
+constexpr Key language_key{"language", "Lang", 1.5f,
+    {ActionType::None, nullptr, no_layout}, {ActionType::None, nullptr, no_layout}};
 
 struct Language {
     const char* id;
@@ -136,6 +138,9 @@ struct KeyboardView {
     const lv_font_t* authored_font = nullptr;
     ShiftMode shift = ShiftMode::Off;
     lv_advanced_keyboard_input_mode_t input_mode = LV_ADVANCED_KEYBOARD_INPUT_ALPHANUMERIC;
+    Slot language_slot{};
+    KeyboardLanguageHandler language_handler = nullptr;
+    void* language_context = nullptr;
     std::array<Slot, max_keys> slots{};
 };
 
@@ -232,11 +237,30 @@ void refresh(KeyboardView& view, std::int32_t width, std::int32_t height)
         const auto top = static_cast<std::int32_t>(row * vertical_scale + 0.5);
         const auto bottom = static_cast<std::int32_t>((row + 1) * vertical_scale + 0.5);
         double position = definition.offset;
+        // Numeric mode has no Space. Give its last row four equal ordinary
+        // keys while preserving all twelve existing numeric actions.
+        const bool numeric_language = view.language_slot.button &&
+            view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC && row + 1 == layout.row_count;
+        const double row_scale = numeric_language ? static_cast<double>(width) / 4 : horizontal_scale;
+        if (numeric_language) {
+            const auto right = static_cast<std::int32_t>(row_scale + 0.5);
+            position_key(view.language_slot, language_key, view.shift, view.input_mode,
+                         0, top, right, bottom - top);
+            position = 1;
+        }
         for (std::size_t index = 0; index < definition.key_count; ++index) {
             const auto& key = definition.keys[index];
-            const auto left = static_cast<std::int32_t>(position * horizontal_scale + 0.5);
+            auto left = static_cast<std::int32_t>(position * row_scale + 0.5);
             position += key.width;
-            const auto right = static_cast<std::int32_t>(position * horizontal_scale + 0.5);
+            const auto right = static_cast<std::int32_t>(position * row_scale + 0.5);
+            if (view.language_slot.button && !std::strcmp(key.id, "space")) {
+                // Split Space's original allocation, leaving every neighboring
+                // key fixed. Space remains the widest key in all stock layouts.
+                const auto boundary = static_cast<std::int32_t>((position - key.width + language_key.width) * row_scale + 0.5);
+                position_key(view.language_slot, language_key, view.shift, view.input_mode,
+                             left, top, boundary - left, bottom - top);
+                left = boundary;
+            }
             position_key(view.slots[slot++], key, view.shift, view.input_mode, left, top, right - left, bottom - top);
         }
     }
@@ -605,6 +629,15 @@ void on_commit(lv_event_t* event)
     send_key_input(view.container, pending);
 }
 
+void on_language_button(lv_event_t* event)
+{
+    auto& view = *static_cast<KeyboardView*>(lv_event_get_user_data(event));
+    dismiss_variants(view);
+    clear_pending(view);
+    // The handler may reconfigure or delete the complete keyboard.
+    if (view.language_handler) view.language_handler(view.language_context);
+}
+
 void on_size(lv_event_t* event)
 {
     auto& view = *static_cast<KeyboardView*>(lv_event_get_user_data(event));
@@ -728,6 +761,39 @@ lv_advanced_keyboard_input_mode_t keyboard_input_mode(lv_obj_t* keyboard)
     return view ? view->input_mode : LV_ADVANCED_KEYBOARD_INPUT_ALPHANUMERIC;
 }
 
+bool set_keyboard_language_button(lv_obj_t* keyboard, KeyboardLanguageHandler handler, void* context)
+{
+    auto* view = data(keyboard); if (!view) return false;
+    if (handler && !view->language_slot.button) {
+        // The composite owner can restyle keys after construction. Copy the
+        // current ordinary key style rather than the original constructor style.
+        auto* sample = view->slots[0].button;
+        const KeyStyle style{lv_obj_get_style_bg_color(sample, LV_PART_MAIN),
+            lv_obj_get_style_text_color(sample, LV_PART_MAIN),
+            lv_obj_get_style_radius(sample, LV_PART_MAIN),
+            lv_obj_get_style_text_font(sample, LV_PART_MAIN)};
+        auto* button = create_key(keyboard, language_key.label, 1, 1, style);
+        if (!button) return false;
+        if (!lv_obj_add_event_cb(button, on_language_button, LV_EVENT_CLICKED, view)) {
+            lv_obj_delete(button); return false;
+        }
+        view->language_slot = {button, lv_obj_get_child(button, 0), &language_key};
+    }
+    view->language_handler = handler; view->language_context = context;
+    if (!handler && view->language_slot.button) {
+        auto* button = view->language_slot.button; view->language_slot = {};
+        lv_obj_delete(button);
+        if (!lv_obj_is_in_widget_tree(keyboard) || data(keyboard) != view) return false;
+    }
+    refresh(*view);
+    return true;
+}
+
+lv_obj_t* keyboard_language_button(lv_obj_t* keyboard)
+{
+    const auto* view = data(keyboard); return view ? view->language_slot.button : nullptr;
+}
+
 bool set_keyboard_language(lv_obj_t* keyboard, const char* id)
 {
     auto* view = data(keyboard);
@@ -739,7 +805,10 @@ bool set_keyboard_language(lv_obj_t* keyboard, const char* id)
         view->language = &language;
         view->base_layout = language.definition->initial_layout;
         view->shift = ShiftMode::Off;
-        if (!view->authored_font) for (auto& slot : view->slots) lv_obj_set_style_text_font(slot.button, keyboard_language_font(id), LV_PART_MAIN);
+        if (!view->authored_font) {
+            for (auto& slot : view->slots) lv_obj_set_style_text_font(slot.button, keyboard_language_font(id), LV_PART_MAIN);
+            if (view->language_slot.button) lv_obj_set_style_text_font(view->language_slot.button, keyboard_language_font(id), LV_PART_MAIN);
+        }
         refresh(*view);
         return true;
     }

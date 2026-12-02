@@ -32,7 +32,11 @@ the widget configuration examples in [BUILD.md](../BUILD.md).
 
 The same configuration builds `AdvancedKeyboardLanguageSelectorPublicC`, which
 exercises model-free language switching and safe target deletion through the C
-API, including with prediction disabled. Prediction-enabled builds with the
+API, including with prediction disabled. It verifies the ordinary bottom-row
+Lang key across all languages, case/numeric modes and symbol pages at 320/640
+pixels: Space adjacency, ordinary styles, key bounds, no overlaps, numeric
+actions, stable key ownership and unchanged suggestion-bar children.
+Prediction-enabled builds with the
 built-in model also provide `AdvancedKeyboardLanguageProfiles`: repeated real
 language-menu changes between separate English/French dictionaries, allocation
 balance, atomic failure handling, Unicode caret preservation, RTL/numeric and

@@ -146,10 +146,13 @@ void Exercise(const char* french_path)
     Check(lv_advanced_keyboard_set_textarea_input_mode(field, LV_ADVANCED_KEYBOARD_INPUT_ALPHANUMERIC), "Cannot restore unrestricted input");
     SelectMenu(keyboard, "Mandarin (Pinyin)");
     lv_obj_update_layout(screen);
-    lv_area_t language_bounds{}, close_bounds{};
+    lv_area_t language_bounds{}, close_bounds{}, space_bounds{};
     lv_obj_get_coords(lv_advanced_keyboard_get_language_button(keyboard), &language_bounds);
     lv_obj_get_coords(lv_obj_get_child(lv_obj_get_child(keyboard, 0), 3), &close_bounds);
-    Check(language_bounds.x2 < close_bounds.x1, "Lang overlaps X in the narrow Mandarin/Pinyin layout");
+    lv_obj_get_coords(Button(lv_advanced_keyboard_get_keyboard(keyboard), "space"), &space_bounds);
+    Check(language_bounds.x2 + 5 == space_bounds.x1 && language_bounds.y1 == space_bounds.y1 &&
+        language_bounds.y2 == space_bounds.y2 && language_bounds.y1 > close_bounds.y2,
+        "Lang is not an ordinary bottom-row key beside Space in the narrow Mandarin/Pinyin layout");
     auto* lang = lv_advanced_keyboard_get_language_button(keyboard);
     lv_obj_send_event(lang, LV_EVENT_CLICKED, nullptr);
     Check(Button(lv_layer_top(), "Arabic"), "Popup was not opened before dismissal");
