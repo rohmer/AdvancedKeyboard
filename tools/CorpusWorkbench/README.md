@@ -1,5 +1,10 @@
 # ESPOS Corpus Workbench
 
+Release **0.9.6.3** includes saved batch recipes, a permanent count-cache picker,
+the Workbench application icon and Portuguese generation with a comprehensive
+bundled vocabulary. Windows x64 and x86 installers include the matching native
+generator and preserve user settings, recipes, corpora and caches on update.
+
 Corpus Workbench brings the corpus and n-gram tools into one Windows application. Use the navigation on the left to switch tools. Running work continues when you switch pages, and closing the application waits for active work to stop and save its progress.
 
 The document-and-trie icon under `Resources/` is embedded in the executable and

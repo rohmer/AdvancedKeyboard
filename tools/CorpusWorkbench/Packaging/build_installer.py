@@ -242,7 +242,7 @@ def validate_helper_capabilities(capabilities: dict) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="0.9.6.2")
+    parser.add_argument("--version", default="0.9.6.3")
     parser.add_argument("--architecture", choices=("x64", "x86"), default="x64")
     parser.add_argument("--native-runtime", type=Path, required=True, help="Verified matching-architecture native helper and VC runtime directory")
     parser.add_argument("--nsis", type=Path, help="makensis.exe; required unless --stage-only")
