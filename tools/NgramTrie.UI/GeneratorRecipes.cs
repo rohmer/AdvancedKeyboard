@@ -75,9 +75,9 @@ internal sealed partial class GeneratorForm
             removeRecipeEntry, recipeEntryUp, recipeEntryDown]);
         layout.Controls.Add(modelActions, 0, 2);
         recipeEntries.Columns.AddRange(
-            new DataGridViewCheckBoxColumn { Name = "enabled", HeaderText = "Run", Width = 42, SortMode = DataGridViewColumnSortMode.NotSortable },
+            new DataGridViewCheckBoxColumn { Name = "enabled", HeaderText = "Run", Width = 50, SortMode = DataGridViewColumnSortMode.NotSortable },
             new DataGridViewTextBoxColumn { Name = "modelName", HeaderText = "Model", Width = 140, SortMode = DataGridViewColumnSortMode.NotSortable },
-            new DataGridViewTextBoxColumn { Name = "language", HeaderText = "Language", Width = 72, ReadOnly = true, SortMode = DataGridViewColumnSortMode.NotSortable },
+            new DataGridViewTextBoxColumn { Name = "language", HeaderText = "Language", Width = 100, ReadOnly = true, SortMode = DataGridViewColumnSortMode.NotSortable },
             new DataGridViewTextBoxColumn { Name = "format", HeaderText = "Format", Width = 100, ReadOnly = true, SortMode = DataGridViewColumnSortMode.NotSortable },
             new DataGridViewTextBoxColumn { Name = "budget", HeaderText = "Bytes", Width = 82, ReadOnly = true, SortMode = DataGridViewColumnSortMode.NotSortable },
             new DataGridViewTextBoxColumn { Name = "output", HeaderText = "Output file", MinimumWidth = 170, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
