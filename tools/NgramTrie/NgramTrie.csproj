@@ -10,10 +10,13 @@
     <EmbeddedResource Include="CaseFold.txt" LogicalName="NgramTrie.CaseFold.txt" />
     <EmbeddedResource Include="Wordlist/words_alpha.txt" LogicalName="NgramTrie.WordsAlpha.txt" />
     <EmbeddedResource Include="Wordlist/words_es_top150000.txt" LogicalName="NgramTrie.WordsSpanish.txt" />
+    <EmbeddedResource Include="Wordlist/words_pt.txt" LogicalName="NgramTrie.WordsPortuguese.txt" />
     <EmbeddedResource Include="Wordlist/words_fr_top150000.txt" LogicalName="NgramTrie.WordsFrench.txt" />
     <EmbeddedResource Include="Wordlist/words_de_top150000.txt" LogicalName="NgramTrie.WordsGerman.txt" />
     <EmbeddedResource Include="Wordlist/words_el_top150000.txt" LogicalName="NgramTrie.WordsGreek.txt" />
     <None Update="Wordlist/LICENSE.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Wordlist/Portuguese-*.txt;Wordlist/portuguese-provenance.json"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../wordlists/offensive/**/*"
              Link="language-models/offensive/%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

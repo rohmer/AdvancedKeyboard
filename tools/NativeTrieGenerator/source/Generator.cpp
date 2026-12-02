@@ -157,7 +157,7 @@ std::vector<std::uint32_t> Nfc(const std::vector<std::uint32_t>& input)
 std::vector<std::uint32_t> Prepare(const std::vector<std::uint32_t>& text, const std::string& language)
 {
     if (ScriptCorpus(language)) return Nfc(Fold(text));
-    if (language == "fr" || language == "de" || language == "el") return Nfc(text);
+    if (language == "fr" || language == "de" || language == "el" || language == "pt") return Nfc(text);
     auto folded = Fold(text); return language == "es" ? Nfc(folded) : folded;
 }
 std::string NormalizeListed(std::vector<std::uint32_t> text, const std::string& language)
@@ -337,12 +337,12 @@ struct WordList {
     bool listed = false, enabled = false;
     explicit WordList(const Options& options, Control& control) {
         language = options.wordListPath.empty() || ScriptCorpus(options.language) ? options.language : "en";
-        listed = language == "fr" || language == "de" || language == "el" || ScriptCorpus(language);
+        listed = language == "fr" || language == "de" || language == "el" || language == "pt" || ScriptCorpus(language);
         if (!options.useWordList || (ScriptCorpus(language) && options.wordListPath.empty())) return;
         enabled = true;
         auto path = options.wordListPath;
         if (path.empty()) {
-            const auto filename = language == "en" ? "words_alpha.txt" : "words_" + language + "_top150000.txt";
+            const auto filename = language == "en" ? "words_alpha.txt" : language == "pt" ? "words_pt.txt" : "words_" + language + "_top150000.txt";
             path = options.wordListDirectory / filename;
         }
         hash = FileHash(path, control); hash.Add(language);
@@ -1372,7 +1372,7 @@ Result Generate(const Options& options, ProgressCallback progress, const std::at
         if (options.maximumBytes && *options.maximumBytes < 64) throw std::invalid_argument("A radix model plus index needs at least 64 bytes.");
         for (const auto size : options.profileSizes) if (size < 64) throw std::invalid_argument("Every radix profile needs at least 64 bytes.");
     }
-    if (options.language != "en" && options.language != "es" && options.language != "fr" && options.language != "de" && options.language != "el" && !ScriptCorpus(options.language)) throw std::invalid_argument("Choose a supported corpus language: English, Spanish, French, German, Greek, Arabic, Hindi, Mandarin Chinese, Bengali, Indonesian, Urdu or Russian.");
+    if (options.language != "en" && options.language != "es" && options.language != "fr" && options.language != "de" && options.language != "el" && options.language != "pt" && !ScriptCorpus(options.language)) throw std::invalid_argument("Choose a supported corpus language: English, Spanish, Portuguese, French, German, Greek, Arabic, Hindi, Mandarin Chinese, Bengali, Indonesian, Urdu or Russian.");
     if (options.language != "en" && !ScriptCorpus(options.language) && (!options.useWordList || !options.wordListPath.empty())) throw std::invalid_argument("This corpus language requires its bundled word list.");
     if (!options.useWordList && !options.wordListPath.empty()) throw std::invalid_argument("Choose a custom word list or disable filtering, not both.");
     if (options.maximumBytes && *options.maximumBytes < (options.compact ? 20u : 40u)) throw std::invalid_argument(options.compact ? "An NGTR v3 trie needs at least 20 bytes." : "An NGTR v2 trie needs at least 40 bytes.");

@@ -42,3 +42,26 @@ The list uses published orthographic subtitle frequencies, with repeated spellin
 Adapted from Hermit Dave's FrequencyWords 2018 data for [German](https://github.com/hermitdave/FrequencyWords/blob/master/content/2018/de/de_full.txt) and [Greek](https://github.com/hermitdave/FrequencyWords/blob/master/content/2018/el/el_full.txt), based on OpenSubtitles. FrequencyWords data and these adaptations are licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). [Source license notice](https://github.com/hermitdave/FrequencyWords#license)
 
 Entries were lowercased and normalized, with frequencies combined for duplicate spellings. Forms were checked against the [LibreOffice German frami dictionary](https://github.com/LibreOffice/dictionaries/blob/master/de/README_extension_owner.txt) or [LibreOffice Greek dictionary](https://github.com/LibreOffice/dictionaries/blob/master/el_GR/README_el_GR.txt) for the respective language. The files retain accents, German ß, and Greek final sigma.
+
+# Portuguese word list (`words_pt.txt`)
+
+Derived from the Brazilian VERO and European Portuguese Hunspell dictionaries in
+[LibreOffice/dictionaries](https://github.com/LibreOffice/dictionaries/tree/79195b017e6d70151337856c59e7d13d311d6630),
+revision `79195b017e6d70151337856c59e7d13d311d6630`. Copyright Raimundo Santos
+Moura and the Brazilian community (2006–2013), and José João de Almeida,
+Rui Vilela and Alberto Simões, Universidade do Minho (2006–2012).
+
+The Brazilian source offers LGPL version 3 and the Mozilla Public License;
+the European source offers GPL 2, LGPL 2.1 or MPL 1.1. The upstream notices are
+retained in `Portuguese-BR-NOTICE.txt`, `Portuguese-PT-NOTICE.txt` and
+`Portuguese-PT-LICENSES.txt`. Full LGPL 3, its incorporated GPL 3 terms, and MPL
+1.1 texts are included alongside them. These source terms apply to the derived
+vocabulary; the original dictionary and affix sources remain available at the
+pinned repository URLs recorded in `portuguese-provenance.json`.
+
+The transformation expands dictionary prefix/suffix rules and cross products,
+excludes forbidden/no-suggest/warning forms, retains alphabetic forms, lowercases
+to NFC, deduplicates and sorts. It includes **2,735,326** forms without a frequency
+cutoff. This is a broad finite dictionary, not every possible word or compound.
+Corpus counts determine model frequencies. See `tools/wordlists/build_portuguese.py`
+and `tools/wordlists/README-portuguese.md` in the source repository for reproduction.

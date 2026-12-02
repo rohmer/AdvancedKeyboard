@@ -7,16 +7,16 @@ internal static class WordNormalization
 {
     private static readonly Lazy<Dictionary<int, string>> Foldings = new(LoadFoldings);
 
-    public static bool UsesListedSpelling(string? language) => language is "fr" or "de" or "el";
+    public static bool UsesListedSpelling(string? language) => language is "fr" or "de" or "el" or "pt";
     public static bool UsesUnicodeTokens(string? language) => language is "ar" or "hi" or "zh" or "bn" or "id" or "ur" or "ru";
-    public static bool SupportsLanguage(string language) => language is "en" or "es" or "fr" or "de" or "el" || UsesUnicodeTokens(language);
+    public static bool SupportsLanguage(string language) => language is "en" or "es" or "pt" or "fr" or "de" or "el" || UsesUnicodeTokens(language);
     public static bool IsSentenceBoundary(Rune rune) => rune.Value is '.' or '\r' or '\n' or 0x061f or 0x06d4 or 0x0964 or 0x0965 or 0x3002 or 0xff01 or 0xff1f;
     public static bool IsHan(Rune rune) => rune.Value is >= 0x3400 and <= 0x4dbf or >= 0x4e00 and <= 0x9fff or
         >= 0xf900 and <= 0xfaff or >= 0x20000 and <= 0x2ee5f or >= 0x2f800 and <= 0x2fa1f or >= 0x30000 and <= 0x323af;
 
     public static string PrepareText(string text, string? language) => language switch
     {
-        "fr" or "de" or "el" => text.Normalize(NormalizationForm.FormC),
+        "fr" or "de" or "el" or "pt" => text.Normalize(NormalizationForm.FormC),
         "es" => Fold(text).Normalize(NormalizationForm.FormC),
         "ar" or "hi" or "zh" or "bn" or "id" or "ur" or "ru" => Fold(text).Normalize(NormalizationForm.FormC),
         _ => Fold(text),

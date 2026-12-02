@@ -82,11 +82,11 @@ int ModelGenMain(int argc, char** argv) {
             if (inputs || flag.empty() || flag.front() != '-') { options.inputs.push_back(fs::u8path(flag)); continue; }
             if (flag == "--") { inputs = true; continue; }
             if (flag == "--capabilities") {
-                std::cout << "{\"version\":1,\"formats\":[\"legacy\",\"compact\",\"radix\"],\"smoothing\":[\"counts\",\"modified-kn\"],\"memoryBudget\":true,\"batchProfiles\":true,\"offensiveFiltering\":true}\n";
+                std::cout << "{\"version\":1,\"formats\":[\"legacy\",\"compact\",\"radix\"],\"smoothing\":[\"counts\",\"modified-kn\"],\"languages\":[\"en\",\"es\",\"pt\",\"fr\",\"de\",\"el\",\"ar\",\"hi\",\"zh\",\"bn\",\"id\",\"ur\",\"ru\"],\"memoryBudget\":true,\"batchProfiles\":true,\"offensiveFiltering\":true}\n";
                 return 0;
             }
             if (flag == "--help" || flag == "-h") {
-                std::cout << "UICreatorModelGen --trie-output FILE [--language en|es|fr|de|el|ar|hi|zh|bn|id|ur|ru] [--trie-size BYTES] [--workers N] [--memory-mib N] [--format radix|compact|legacy] [--smoothing modified-kn|counts] [--profile-sizes BYTES,BYTES] [--low-memory] [--compact] [--no-cache] [--keep-offensive-words] [--offensive-wordlists DIR] -- CORPUS...\n"; return 0;
+                std::cout << "UICreatorModelGen --trie-output FILE [--language en|es|pt|fr|de|el|ar|hi|zh|bn|id|ur|ru] [--trie-size BYTES] [--workers N] [--memory-mib N] [--format radix|compact|legacy] [--smoothing modified-kn|counts] [--profile-sizes BYTES,BYTES] [--low-memory] [--compact] [--no-cache] [--keep-offensive-words] [--offensive-wordlists DIR] -- CORPUS...\n"; return 0;
             }
             if (flag == "--no-subdirectories") { options.recursive = false; continue; }
             if (flag == "--keep-offensive-words") { options.removeOffensiveWords = false; continue; }

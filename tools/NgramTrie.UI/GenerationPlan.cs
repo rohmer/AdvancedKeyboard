@@ -13,7 +13,7 @@ internal static class GenerationPlanBuilder
     private static readonly StringComparison PathComparison = OperatingSystem.IsWindows()
         ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     private static readonly HashSet<string> Languages =
-        ["en", "es", "fr", "de", "el", "ar", "hi", "zh", "bn", "id", "ur", "ru"];
+        ["en", "es", "pt", "fr", "de", "el", "ar", "hi", "zh", "bn", "id", "ur", "ru"];
 
     internal static GenerationPlan Build(UiSettings settings, Func<string, string?>? findOffensiveLists = null)
     {

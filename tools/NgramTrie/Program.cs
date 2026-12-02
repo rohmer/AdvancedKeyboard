@@ -15,9 +15,9 @@ internal static class Program
                   --trie-output FILE     Write the NGTR binary
                   --trie-size BYTES      Maximum binary size (minimum 40, or 20 with --compact)
                   --compact             Write compact NGTR v3 records
-                  --language CODE       en|es|fr|de|el|ar|hi|zh|bn|id|ur|ru (default: en)
+                  --language CODE       en|es|pt|fr|de|el|ar|hi|zh|bn|id|ur|ru (default: en)
                   --wordlist FILE        Custom vocabulary for en or a new Unicode language
-                  --no-wordlist          Disable filtering (the original es/fr/de/el require their bundled list)
+                  --no-wordlist          Disable filtering (es/pt/fr/de/el require their bundled list)
                   --keep-offensive-words Disable the default selected-language offensive-word filter
                   --offensive-wordlists DIRECTORY  Directory containing language-code .txt lists
                   --unigrams N           Retain N unigrams
@@ -114,7 +114,7 @@ internal sealed class Options
                 case "--language":
                     options.Language = Value().ToLowerInvariant();
                     if (!WordNormalization.SupportsLanguage(options.Language))
-                        throw new ArgumentException("Use --language en, es, fr, de, el, ar, hi, zh, bn, id, ur, or ru.");
+                        throw new ArgumentException("Use --language en, es, pt, fr, de, el, ar, hi, zh, bn, id, ur, or ru.");
                     break;
                 case "--wordlist": options.WordListPath = Path.GetFullPath(Value()); break;
                 case "--no-wordlist": options.UseWordList = false; break;

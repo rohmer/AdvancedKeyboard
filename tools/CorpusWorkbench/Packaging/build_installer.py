@@ -27,6 +27,9 @@ CRT_BY_ARCH = {"x64": CRT, "x86": ("msvcp140.dll", "vcruntime140.dll")}
 RUNTIME_VERSION = "8.0.34"
 ICON_FILE = HERE.parent / "Resources" / "CorpusWorkbench.ico"
 ICON_RESOURCE = "CorpusWorkbench.AppIcon.ico"
+PORTUGUESE_ASSETS = ("words_pt.txt", "Portuguese-BR-NOTICE.txt", "Portuguese-PT-NOTICE.txt",
+                    "Portuguese-PT-LICENSES.txt", "Portuguese-LGPL-3.0.txt", "Portuguese-GPL-3.0.txt",
+                    "Portuguese-MPL-1.1.txt", "portuguese-provenance.json")
 
 
 def digest(path: Path) -> str:
@@ -211,7 +214,8 @@ def validate_payload(payload: Path, architecture: str = "x64") -> None:
     native = ("CorpusWorkbench.exe", "KeyboardSimulator.exe", "UICreatorModelGen.exe", "coreclr.dll", "clrjit.dll", "hostfxr.dll", "hostpolicy.dll", *CRT_BY_ARCH[architecture])
     required = [f"{name}.dll" for name in ASSEMBLIES] + list(native) + [
         "System.Windows.Forms.dll", "common-misspellings.jsonl",
-        "PinyinData.LICENSE.txt", "OpenNlp/SentenceWorker.java", "Keyboards/en-US-qwerty.json"]
+        "PinyinData.LICENSE.txt", "OpenNlp/SentenceWorker.java", "Keyboards/en-US-qwerty.json",
+        *["wordlists/" + name for name in PORTUGUESE_ASSETS]]
     for name in required:
         if not (payload / name).is_file():
             raise ValueError("Incomplete Corpus Workbench payload: " + name)
@@ -226,6 +230,14 @@ def validate_payload(payload: Path, architecture: str = "x64") -> None:
     for item in manifest["languages"]:
         if digest(payload / "language-models/offensive" / item["file"]) != item["sha256"]:
             raise ValueError("Offensive-word release asset hash mismatch: " + item["file"])
+
+
+def validate_helper_capabilities(capabilities: dict) -> None:
+    if capabilities.get("offensiveFiltering") is not True:
+        raise ValueError("Packaged native helper lacks offensive filtering")
+    languages = capabilities.get("languages")
+    if not isinstance(languages, list) or "pt" not in languages:
+        raise ValueError("Packaged native helper lacks Portuguese vocabulary support")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -267,8 +279,7 @@ def main(argv: list[str] | None = None) -> None:
     add_notices(payload, args.nuget_packages, args.architecture)
     validate_payload(payload, args.architecture)
     capabilities = subprocess.run([str(payload / "UICreatorModelGen.exe"), "--capabilities"], check=True, capture_output=True, text=True)
-    if json.loads(capabilities.stdout).get("offensiveFiltering") is not True:
-        raise ValueError("Packaged native helper lacks offensive filtering")
+    validate_helper_capabilities(json.loads(capabilities.stdout))
     records = inventory(payload)
     manifest = {"format": 1, "product": "CorpusWorkbench", "version": args.version, "runtimeIdentifier": "win-" + args.architecture,
                 "selfContained": True, "runtimeFrameworkVersion": RUNTIME_VERSION, "files": records,

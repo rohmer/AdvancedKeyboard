@@ -6,10 +6,14 @@ are in the parent `README.md`. The CMake files use this repository's
 `tools/ModelCodec`, `src` reader and adjacent `../Utils/ExecutablePaths.h`;
 there are no fallback paths into a Creator or ESPOS checkout.
 
-Supported generator languages are English, Spanish, French, German, Greek,
+Supported generator languages are English, Spanish, Portuguese, French, German, Greek,
 Arabic, Hindi, Mandarin Chinese, Bengali, Indonesian, Urdu and Russian. The
-first five ship vocabulary filters; Spanish/French/German/Greek retain their
+first six ship vocabulary filters; Spanish/Portuguese/French/German/Greek retain their
 bundled-list requirement. Other languages support a custom UTF-8 vocabulary.
+Portuguese combines 2,735,326 dictionary-derived Brazilian and European forms,
+including inflections, without a frequency cutoff. Its source notices, licenses
+and checksum-pinned provenance accompany `wordlists/words_pt.txt`; reproduction
+is documented in `tools/wordlists/README-portuguese.md` at the repository root.
 Arabic and Indic profiles retain combining marks/joiners; Mandarin uses Han
 character n-grams and groups Latin word fragments. This is not dictionary-based
 Chinese word segmentation.

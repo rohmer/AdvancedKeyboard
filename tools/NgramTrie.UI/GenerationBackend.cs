@@ -15,6 +15,14 @@ internal static class GenerationBackend
     internal static bool RemovesOffensiveWords(IEnumerable<string> arguments) => !arguments.TakeWhile(value => value != "--")
         .Contains("--keep-offensive-words", StringComparer.Ordinal);
 
+    private static bool RequiresPortugueseVocabulary(IReadOnlyList<string> arguments)
+    {
+        string language = "en";
+        for (int i = 0; i < arguments.Count && arguments[i] != "--"; i++)
+            if (arguments[i] == "--language" && i + 1 < arguments.Count) language = arguments[++i];
+        return language.Equals("pt", StringComparison.OrdinalIgnoreCase);
+    }
+
     internal static string? FindOffensiveWordLists(string language)
     {
         // Built applications use their bundled snapshot; source builds can also
@@ -81,6 +89,8 @@ internal static class GenerationBackend
             if (RemovesOffensiveWords(arguments) &&
                 (!root.TryGetProperty("offensiveFiltering", out var filtering) || filtering.ValueKind != JsonValueKind.True))
                 throw new JsonException();
+            if (RequiresPortugueseVocabulary(arguments) && !Listed("languages", "pt"))
+                throw new JsonException();
             for (int i = 0; i < arguments.Length && arguments[i] != "--"; i++)
             {
                 string flag = arguments[i];
@@ -113,7 +123,7 @@ internal static class GenerationBackend
             return await Task.Run(() => Generator.Generate(arguments, report, cancellation));
         }
         cancellation.ThrowIfCancellationRequested();
-        if (RequiresNativeSettings(arguments) || RemovesOffensiveWords(arguments))
+        if (RequiresNativeSettings(arguments) || RemovesOffensiveWords(arguments) || RequiresPortugueseVocabulary(arguments))
             await VerifyCapabilities(helper, arguments, cancellation);
         var start = new ProcessStartInfo(helper)
         {

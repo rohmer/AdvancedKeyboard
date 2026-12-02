@@ -299,7 +299,7 @@ internal static class Program
             Check(args.Length is 1 or 2, "Expected repository root and optional native generator path");
             root = Path.GetFullPath(args[0]); work = Path.Combine(root, "build", "corpus-language-tests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(work);
             WindowsFormsSynchronizationContext.AutoInstall = false;
-            GoldenCases(); Languages(); Forms(); CacheDirectoryChecks.Run(root, work, args.Length == 2 ? args[1] : null).GetAwaiter().GetResult(); RecipeChecks.Run(root, work, args.Length == 2 ? args[1] : null).GetAwaiter().GetResult(); SentencesAndWiki().GetAwaiter().GetResult(); Crawl().GetAwaiter().GetResult(); Backends(args.Length == 2 ? args[1] : null).GetAwaiter().GetResult();
+            GoldenCases(); Languages(); Forms(); CacheDirectoryChecks.Run(root, work, args.Length == 2 ? args[1] : null).GetAwaiter().GetResult(); RecipeChecks.Run(root, work, args.Length == 2 ? args[1] : null).GetAwaiter().GetResult(); PortugueseChecks.Run(root, work, args.Length == 2 ? args[1] : null).GetAwaiter().GetResult(); SentencesAndWiki().GetAwaiter().GetResult(); Crawl().GetAwaiter().GetResult(); Backends(args.Length == 2 ? args[1] : null).GetAwaiter().GetResult();
             Console.WriteLine("All corpus language workflow checks passed: " + work); return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }

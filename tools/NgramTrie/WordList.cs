@@ -11,6 +11,7 @@ internal sealed class WordList(FrozenSet<string> words, string contentHash, stri
     {
         ["en"] = new(() => LoadResource("NgramTrie.WordsAlpha.txt", "the built-in English word list", "en")),
         ["es"] = new(() => LoadResource("NgramTrie.WordsSpanish.txt", "the built-in Spanish word list", "es")),
+        ["pt"] = new(() => LoadResource("NgramTrie.WordsPortuguese.txt", "the built-in Portuguese word list", "pt")),
         ["fr"] = new(() => LoadResource("NgramTrie.WordsFrench.txt", "the built-in French word list", "fr")),
         ["de"] = new(() => LoadResource("NgramTrie.WordsGerman.txt", "the built-in German word list", "de")),
         ["el"] = new(() => LoadResource("NgramTrie.WordsGreek.txt", "the built-in Greek word list", "el")),

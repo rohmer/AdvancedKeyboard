@@ -306,6 +306,40 @@ void DirectCorpusLanguages(const fs::path& fixture, const fs::path& work) {
         Check(LanguageModels::Generate(options).cacheHits == 1, "Same-language script cache was not reusable");
     }
 }
+void PortugueseCorpus(const fs::path& fixture, const fs::path& work) {
+    auto options = Base(fixture, work, "portuguese-memory");
+    options.language = "pt"; options.useWordList = true;
+    options.inputs = {work / "portuguese-corpus.txt"};
+    options.wordListDirectory = work / "portuguese-wordlist";
+    fs::create_directories(options.wordListDirectory);
+    const auto vocabulary = options.wordListDirectory / "words_pt.txt";
+    Write(vocabulary, "ação\ncafé\ncoração\nnão\nportuguês\nvocê\nônibus\nautocarro\n");
+    Write(options.inputs.front(), "AÇÃO ac\u0327a\u0303o CORAÇÃO NA\u0303O PORTUGUÊS você palavraquenaoexiste ônibus autocarro. CAFÉ cafe\u0301.\n");
+    const Sentences expected = {{"ação", "ação", "coração", "não", "português", "você"}, {"ônibus", "autocarro"}, {"café", "café"}};
+    GenerateProgress(options, "Portuguese bundled vocabulary and canonical normalization");
+    CheckCounts(ReadJson(options.jsonOutput), expected, "Portuguese accents, case, NFC and rejected-word context reset");
+    const auto reference = Read(options.trieOutput);
+
+    options.lowMemory = true; options.chunkEntries = 2; options.workers = 4;
+    options.trieOutput = work / "portuguese-disk.ngtr"; options.jsonOutput = work / "portuguese-disk.json";
+    GenerateProgress(options, "Portuguese external counting");
+    Check(Read(options.trieOutput) == reference, "Portuguese worker/external mode changed compact bytes");
+    CheckCounts(ReadJson(options.jsonOutput), expected, "Portuguese worker/external counts");
+
+    options.useCache = true; options.cacheDirectory = work / "portuguese-cache";
+    Check(GenerateProgress(options, "Portuguese cold cache").cacheHits == 0, "Portuguese first generation unexpectedly reused a cache");
+    Check(GenerateProgress(options, "Portuguese warm cache").cacheHits == 1, "Portuguese same-vocabulary cache was not reused");
+    Check(Read(options.trieOutput) == reference, "Portuguese cache reuse changed compact bytes");
+    Write(vocabulary, "ação\ncafé\ncoração\nnão\nportuguês\nvocê\nônibus\nautocarro\npalavraquenaoexiste\n");
+    Check(GenerateProgress(options, "Portuguese changed vocabulary").cacheHits == 0, "Portuguese changed vocabulary reused obsolete counts");
+    CheckCounts(ReadJson(options.jsonOutput), {{"ação", "ação", "coração", "não", "português", "você", "palavraquenaoexiste", "ônibus", "autocarro"}, {"café", "café"}},
+                "Portuguese changed vocabulary refreshes n-gram contexts");
+
+    auto invalid = options; invalid.useWordList = false;
+    Reject([&] { LanguageModels::Generate(invalid); }, "Portuguese cannot disable bundled filtering");
+    invalid = options; invalid.wordListPath = vocabulary;
+    Reject([&] { LanguageModels::Generate(invalid); }, "Portuguese cannot replace its bundled vocabulary");
+}
 void RecordIoAndScratch(const fs::path& fixture, const fs::path& work) {
     Sentences expected;
     std::string corpus;
@@ -505,6 +539,7 @@ int main(int argc, char** argv) {
         std::cout << "Starting independent token semantics and buffered record cases\n";
         TokenSemantics(fixture, work);
         DirectCorpusLanguages(fixture, work);
+        PortugueseCorpus(fixture, work);
         RecordIoAndScratch(fixture, work);
         std::cout << "Starting large-file partition, cache and encoding cases\n";
         ParallelCounting(fixture, work);

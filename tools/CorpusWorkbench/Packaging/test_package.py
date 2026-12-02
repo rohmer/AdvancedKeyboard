@@ -28,7 +28,8 @@ class WorkbenchPackagingTests(unittest.TestCase):
                   "clrjit.dll", "hostfxr.dll", "hostpolicy.dll", *PACKAGE.CRT_BY_ARCH[architecture])
         names = [f"{name}.dll" for name in PACKAGE.ASSEMBLIES] + list(native) + [
             "System.Windows.Forms.dll", "common-misspellings.jsonl", "PinyinData.LICENSE.txt",
-            "OpenNlp/SentenceWorker.java", "Keyboards/en-US-qwerty.json"]
+            "OpenNlp/SentenceWorker.java", "Keyboards/en-US-qwerty.json",
+            *["wordlists/" + name for name in PACKAGE.PORTUGUESE_ASSETS]]
         for name in names:
             path = payload / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -134,6 +135,23 @@ class WorkbenchPackagingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "self-contained"):
             PACKAGE.validate_payload(payload, "x86")
 
+    def test_portuguese_payload_requires_vocabulary_and_all_redistribution_notices(self):
+        payload = self.payload("x64")
+        for name in PACKAGE.PORTUGUESE_ASSETS:
+            path = payload / "wordlists" / name
+            original = path.read_bytes()
+            path.unlink()
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Incomplete Corpus Workbench payload"):
+                PACKAGE.validate_payload(payload)
+            path.write_bytes(original)
+
+    def test_helper_must_advertise_portuguese_and_offensive_filtering(self):
+        PACKAGE.validate_helper_capabilities({"offensiveFiltering": True, "languages": ["en", "pt"]})
+        for capabilities in ({"offensiveFiltering": True}, {"offensiveFiltering": True, "languages": ["en"]},
+                             {"offensiveFiltering": True, "languages": "pt"}, {"languages": ["pt"]}):
+            with self.subTest(capabilities=capabilities), self.assertRaises(ValueError):
+                PACKAGE.validate_helper_capabilities(capabilities)
+
     def test_architecture_drives_publish_nsis_filename_and_producer_manifest(self):
         for architecture in ("x64", "x86"):
             payload = self.payload(architecture)
@@ -150,7 +168,7 @@ class WorkbenchPackagingTests(unittest.TestCase):
                 if command[0] == str(nsis):
                     output = next(item.removeprefix("/DOUTPUT_FILE=") for item in command if item.startswith("/DOUTPUT_FILE="))
                     Path(output).write_bytes(self.image("x86"))
-                return mock.Mock(stdout='{"offensiveFiltering":true}')
+                return mock.Mock(stdout='{"offensiveFiltering":true,"languages":["en","pt"]}')
             with mock.patch.object(PACKAGE.subprocess, "run", side_effect=run), mock.patch.object(PACKAGE, "copy_tree"), \
                     mock.patch.object(PACKAGE, "add_notices"), mock.patch.object(PACKAGE, "source_state", return_value={"sourceRevision": "a" * 40, "sourceDirty": False}), \
                     mock.patch("builtins.print"):

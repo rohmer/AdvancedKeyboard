@@ -26,7 +26,7 @@ class OffensiveFilteringTests(unittest.TestCase):
         self.work = Path(self.temporary.name)
         self.lists = self.work / "offensive"
         self.lists.mkdir()
-        for code in ("en", "es", "fr", "de", "el", "ar", "hi", "zh", "bn", "id", "ur", "ru"):
+        for code in ("en", "es", "pt", "fr", "de", "el", "ar", "hi", "zh", "bn", "id", "ur", "ru"):
             (self.lists / f"{code}.txt").write_text("unused\n", encoding="utf-8")
         self.sequence = 0
 
@@ -40,7 +40,7 @@ class OffensiveFilteringTests(unittest.TestCase):
         # Original European profiles retain their dictionary requirement.
         args = ["--language", language, "--compact", "--no-cache", "--workers", "2",
                 "--offensive-wordlists", str(self.lists), "--trie-output", str(trie), "--output", str(counts)]
-        if language not in {"es", "fr", "de", "el"}:
+        if language not in {"es", "pt", "fr", "de", "el"}:
             args.append("--no-wordlist")
         # --no-cache and an explicit cache-dir are exclusive in the managed CLI.
         if "--cache-dir" in extra:
@@ -84,6 +84,7 @@ class OffensiveFilteringTests(unittest.TestCase):
         cases = [
             ("en", "blocked", "safe BLOCKED friendly buruk.", [["safe"], ["friendly", "buruk"]]),
             ("es", "mierda", "hola MIERDA mundo.", [["hola"], ["mundo"]]),
+            ("pt", "coração", "ação CORAÇÃO você.", [["ação"], ["você"]]),
             ("fr", "merde", "bonjour MERDE monde.", [["bonjour"], ["monde"]]),
             ("de", "scheiße", "haus SCHEIẞE straße.", [["haus"], ["straße"]]),
             ("el", "μαλάκας", "καλημέρα ΜΑΛΆΚΑΣ κόσμος.", [["καλημέρα"], ["κόσμος"]]),

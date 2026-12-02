@@ -22,7 +22,7 @@ internal sealed partial class GeneratorForm : Form
     }
 
     private static readonly LanguageOption[] Languages =
-        [new("en", "English"), new("es", "Spanish"), new("fr", "French"), new("de", "German"), new("el", "Greek"),
+        [new("en", "English"), new("es", "Spanish"), new("pt", "Portuguese"), new("fr", "French"), new("de", "German"), new("el", "Greek"),
          new("ar", "Arabic"), new("hi", "Hindi"), new("zh", "Mandarin Chinese"), new("bn", "Bengali"),
          new("id", "Indonesian"), new("ur", "Urdu"), new("ru", "Russian")];
     private readonly TextBox directories = new()
