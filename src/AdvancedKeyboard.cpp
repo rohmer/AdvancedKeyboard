@@ -10,6 +10,7 @@
 #include <cstring>
 #include <cmath>
 #include <new>
+#include <memory>
 #include <vector>
 
 extern "C" { LV_FONT_DECLARE(espos_keyboard_font) }
@@ -181,6 +182,13 @@ struct State {
     Visibility* visibility = nullptr;
     std::vector<lv_obj_t*> fields;
     std::vector<SpellField*> spelling;
+    std::vector<lv_advanced_keyboard_language_profile_t> languages;
+    size_t active_language = SIZE_MAX;
+    lv_obj_t* language_menu = nullptr;
+    lv_obj_t* language_status = nullptr;
+    lv_obj_t* language_screen = nullptr;
+    lv_timer_t* language_timer = nullptr;
+    bool changing_language = false;
     bool hide_on_defocus = false;
     bool dismissed = false;
     bool target_focused = false;
@@ -205,6 +213,8 @@ void FieldEvent(lv_event_t* event);
 void ClearSpelling(State& state, lv_obj_t* field = nullptr);
 void AttachSpelling(State& state, lv_obj_t* field);
 void InvalidateSpelling(State& state);
+void CloseLanguageMenu(State& state);
+void OpenLanguageMenu(void* context);
 void RestoreView(State& state)
 {
     auto* view = state.visibility;
@@ -214,6 +224,7 @@ void RestoreView(State& state)
 void Destroy(lv_event_t* event)
 {
     auto* state = static_cast<State*>(lv_event_get_user_data(event));
+    CloseLanguageMenu(*state);
     if (state->visibility && state->visibility->anchor == state->root) state->visibility->anchor = nullptr;
     RestoreView(*state);
     if (state->focus_timer) lv_timer_delete(state->focus_timer);
@@ -506,7 +517,7 @@ void CheckFocus(lv_timer_t* timer)
 {
     auto* state = static_cast<State*>(lv_timer_get_user_data(timer));
     lv_timer_pause(timer);
-    if (state->hide_on_defocus && !state->target_focused && !state->keyboard_focused)
+    if (state->hide_on_defocus && !state->target_focused && !state->keyboard_focused && !state->language_menu)
         lv_obj_set_hidden(state->root, true);
 }
 void DeferHide(State& state)
@@ -521,6 +532,7 @@ bool Activate(State& state, lv_obj_t* field, bool focused)
     auto* root = state.root;
     const auto instance = state.instance;
     if (field && lv_obj_has_state(field, LV_STATE_DISABLED)) return false;
+    if (state.target != field || !field) CloseLanguageMenu(state);
     if (!espos::keyboard::view::set_typing_view_editor(state.root, field)) return false;
     if (!Alive(root, instance)) return false;
     if (state.target != field || !field) RestoreView(state);
@@ -740,6 +752,304 @@ void CorrectBoundary(void* context, lv_obj_t* editor)
     (void)context; (void)editor;
 #endif
 }
+
+struct PredictorDeleter {
+    void operator()(lv_advanced_keyboard_predictor_t* value) const {
+#if LVSERIAL_USE_ADVANCED_KEYBOARD_PREDICTION
+        lv_advanced_keyboard_predictor_destroy(value);
+#else
+        (void)value;
+#endif
+    }
+};
+using PredictorOwner = std::unique_ptr<lv_advanced_keyboard_predictor_t, PredictorDeleter>;
+
+const char* CanonicalLanguage(const char* id)
+{
+    if (!id) return nullptr;
+    for (size_t index = 0; index < espos::keyboard::keyboard_language_count(); ++index) {
+        const auto* known = espos::keyboard::keyboard_language_id(index);
+        if (!std::strcmp(known, id)) return known;
+    }
+    return nullptr;
+}
+bool SameProfile(const lv_advanced_keyboard_language_profile_t& first,
+                 const lv_advanced_keyboard_language_profile_t& second)
+{
+    return first.language == second.language && first.trie == second.trie && first.trie_size == second.trie_size &&
+        first.index == second.index && first.index_size == second.index_size &&
+        first.use_builtin_trie == second.use_builtin_trie && first.right_to_left == second.right_to_left;
+}
+bool ValidProfileModel(const lv_advanced_keyboard_language_profile_t& profile)
+{
+    if (profile.use_builtin_trie) {
+        if (profile.trie || profile.trie_size || profile.index || profile.index_size) return false;
+#if LVSERIAL_USE_ADVANCED_KEYBOARD_PREDICTION
+        const void* trie = nullptr; const void* index = nullptr; size_t trie_size = 0, index_size = 0;
+        return lv_advanced_keyboard_get_builtin_trie(&trie, &trie_size, &index, &index_size);
+#else
+        return false;
+#endif
+    }
+    if ((profile.trie == nullptr) != (profile.trie_size == 0) ||
+        (profile.index == nullptr) != (profile.index_size == 0) || (!profile.trie && profile.index)) return false;
+    if (!profile.trie) return true;
+#if LVSERIAL_USE_ADVANCED_KEYBOARD_PREDICTION
+    return lv_advanced_keyboard_validate_trie(profile.trie, profile.trie_size, profile.index, profile.index_size);
+#else
+    return false;
+#endif
+}
+PredictorOwner CreateProfilePredictor(const lv_advanced_keyboard_language_profile_t& profile)
+{
+#if LVSERIAL_USE_ADVANCED_KEYBOARD_PREDICTION
+    if (profile.use_builtin_trie) return PredictorOwner(lv_advanced_keyboard_predictor_create_builtin());
+    if (profile.trie) return PredictorOwner(lv_advanced_keyboard_predictor_create_borrowed(
+        profile.trie, profile.trie_size, profile.index, profile.index_size));
+#else
+    (void)profile;
+#endif
+    return PredictorOwner(nullptr);
+}
+
+void LanguageScreenChanged(lv_event_t* event);
+void RemoveLanguageWatchers(State& state)
+{
+    auto* screen = state.language_screen; state.language_screen = nullptr;
+    if (InTree(screen)) lv_obj_remove_event_cb_with_user_data(screen, LanguageScreenChanged, &state);
+    auto* timer = state.language_timer; state.language_timer = nullptr;
+    if (timer) lv_timer_delete(timer);
+}
+void LanguageMenuDeleted(lv_event_t* event)
+{
+    auto& state = *static_cast<State*>(lv_event_get_user_data(event));
+    state.language_menu = nullptr; state.language_status = nullptr;
+    RemoveLanguageWatchers(state);
+}
+void CloseLanguageMenu(State& state)
+{
+    auto* menu = state.language_menu;
+    state.language_menu = nullptr; state.language_status = nullptr;
+    RemoveLanguageWatchers(state);
+    if (InTree(menu)) lv_obj_delete(menu);
+}
+void LanguageScreenChanged(lv_event_t* event)
+{ CloseLanguageMenu(*static_cast<State*>(lv_event_get_user_data(event))); }
+void CheckLanguageMenu(lv_timer_t* timer)
+{
+    auto& state = *static_cast<State*>(lv_timer_get_user_data(timer));
+    if (!InTree(state.root) || !lv_obj_is_visible(state.root) || !state.target || state.languages.size() < 2)
+        CloseLanguageMenu(state);
+}
+void OutsideLanguageMenu(lv_event_t* event)
+{
+    if (lv_event_get_target_obj(event) == lv_event_get_current_target_obj(event))
+        CloseLanguageMenu(*static_cast<State*>(lv_event_get_user_data(event)));
+}
+void CancelLanguageMenu(lv_event_t* event)
+{
+    CloseLanguageMenu(*static_cast<State*>(lv_event_get_user_data(event)));
+}
+void ChooseLanguage(lv_event_t* event)
+{
+    auto& state = *static_cast<State*>(lv_event_get_user_data(event));
+    auto* root = state.root; const auto instance = state.instance;
+    const auto index = lv_obj_get_index(lv_event_get_current_target_obj(event));
+    if (index < 0 || static_cast<size_t>(index) >= state.languages.size()) return;
+    const auto* language = state.languages[static_cast<size_t>(index)].language;
+    if (lv_advanced_keyboard_set_language(root, language)) {
+        if (Alive(root, instance)) {
+            CloseLanguageMenu(*Data(root));
+            lv_obj_send_event(root, LV_EVENT_VALUE_CHANGED, const_cast<char*>(language));
+        }
+    }
+    else if (Alive(root, instance) && state.language_status)
+        lv_label_set_text(state.language_status, "Could not load this language. Please try again.");
+}
+void NoMenuFocus(lv_obj_t* object)
+{
+    lv_obj_set_click_focusable(object, false); lv_obj_set_scroll_on_focus(object, false);
+    lv_group_remove_obj(object);
+}
+void OpenLanguageMenu(void* context)
+{
+    auto& state = *static_cast<State*>(context);
+    if (state.languages.size() < 2 || state.changing_language || lv_obj_is_hidden(state.root)) return;
+    if (state.language_menu) { CloseLanguageMenu(state); return; }
+    auto* display = lv_obj_get_display(state.root);
+    if (!display) return;
+    auto* menu = lv_obj_create(lv_display_get_layer_top(display));
+    if (!menu) return;
+    state.language_menu = menu;
+    if (!lv_obj_add_event_cb(menu, LanguageMenuDeleted, LV_EVENT_DELETE, &state) ||
+        !lv_obj_add_event_cb(menu, OutsideLanguageMenu, LV_EVENT_CLICKED, &state)) {
+        CloseLanguageMenu(state); return;
+    }
+    state.language_screen = lv_obj_get_screen(state.root);
+    if (!lv_obj_add_event_cb(state.language_screen, LanguageScreenChanged, LV_EVENT_SCREEN_UNLOAD_START, &state) ||
+        !lv_obj_add_event_cb(state.language_screen, LanguageScreenChanged, LV_EVENT_DELETE, &state)) {
+        CloseLanguageMenu(state); return;
+    }
+    state.language_timer = lv_timer_create(CheckLanguageMenu, 50, &state);
+    if (!state.language_timer) { CloseLanguageMenu(state); return; }
+    lv_obj_remove_style_all(menu); lv_obj_set_size(menu, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(menu, lv_color_black(), 0); lv_obj_set_style_bg_opa(menu, LV_OPA_40, 0);
+    lv_obj_set_scrollable(menu, false); NoMenuFocus(menu);
+    lv_obj_set_style_base_dir(menu, LV_BASE_DIR_LTR, 0);
+    const auto width = (std::max)(int32_t{1}, (std::min)(int32_t{340}, lv_display_get_horizontal_resolution(display) - 16));
+    const auto height = (std::max)(int32_t{1}, lv_display_get_vertical_resolution(display) - 16);
+    auto* panel = lv_obj_create(menu);
+    if (!panel) { CloseLanguageMenu(state); return; }
+    const auto rows_height = static_cast<int32_t>(state.languages.size()) * 46 - 4;
+    const auto inner_width = (std::max)(int32_t{1}, width - 26);
+    lv_obj_set_size(panel, width, (std::min)(height, rows_height + 96));
+    lv_obj_set_style_pad_all(panel, 12, 0); lv_obj_set_style_pad_row(panel, 8, 0);
+    lv_obj_set_style_bg_color(panel, lv_color_hex(0xf6f8fc), 0); lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(panel, 1, 0); lv_obj_set_style_radius(panel, 10, 0);
+    lv_obj_set_scroll_dir(panel, LV_DIR_VER); NoMenuFocus(panel);
+    lv_obj_set_style_text_font(panel, &espos_keyboard_font, 0); lv_obj_set_style_text_color(panel, lv_color_hex(0x1e2c41), 0);
+    auto* header = lv_obj_create(panel);
+    if (!header) { CloseLanguageMenu(state); return; }
+    lv_obj_remove_style_all(header); lv_obj_set_pos(header, 0, 0); lv_obj_set_size(header, inner_width, 34);
+    lv_obj_set_scrollable(header, false); NoMenuFocus(header);
+    auto* title = lv_label_create(header);
+    const espos::keyboard::KeyStyle style{lv_color_hex(0xd7e0ed), lv_color_hex(0x1e2c41), 4, &espos_keyboard_font};
+    auto* close = espos::keyboard::create_key(header, "X", 32, 32, style);
+    if (!title || !close || !lv_obj_add_event_cb(close, CancelLanguageMenu, LV_EVENT_CLICKED, &state)) {
+        CloseLanguageMenu(state); return;
+    }
+    lv_label_set_text_static(title, "Keyboard language"); lv_obj_set_pos(title, 0, 5);
+    lv_obj_set_size(title, (std::max)(int32_t{1}, inner_width - 36), 28);
+    lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_DOTS); lv_obj_set_pos(close, inner_width - 32, 0);
+    auto* rows = lv_obj_create(panel);
+    if (!rows) { CloseLanguageMenu(state); return; }
+    lv_obj_remove_style_all(rows); lv_obj_set_pos(rows, 0, 42); lv_obj_set_size(rows, inner_width, rows_height);
+    lv_obj_set_scrollable(rows, false); NoMenuFocus(rows);
+    int32_t row_y = 0;
+    for (const auto& profile : state.languages) {
+        const char* name = profile.language;
+        for (size_t index = 0; index < espos::keyboard::keyboard_language_count(); ++index)
+            if (espos::keyboard::keyboard_language_id(index) == profile.language)
+                name = espos::keyboard::keyboard_language_name(index);
+        auto* choice = espos::keyboard::create_key(rows, name, width - 24, 42, style);
+        if (!choice || !lv_obj_add_event_cb(choice, ChooseLanguage, LV_EVENT_CLICKED, &state)) {
+            CloseLanguageMenu(state); return;
+        }
+        lv_obj_set_pos(choice, 0, row_y); lv_obj_set_width(choice, inner_width); row_y += 46;
+        if (!std::strcmp(profile.language, lv_advanced_keyboard_get_language(state.root))) {
+            lv_obj_set_style_border_width(choice, 2, 0); lv_obj_set_style_border_color(choice, lv_color_hex(0x4674b5), 0);
+        }
+    }
+    state.language_status = lv_label_create(panel);
+    if (!state.language_status) { CloseLanguageMenu(state); return; }
+    lv_obj_set_pos(state.language_status, 0, 42 + rows_height + 8);
+    lv_obj_set_width(state.language_status, LV_PCT(100)); lv_label_set_long_mode(state.language_status, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_style_text_color(state.language_status, lv_color_hex(0xc62828), 0); lv_label_set_text_static(state.language_status, "");
+    lv_obj_center(panel); lv_obj_update_layout(menu);
+}
+
+bool ApplyProfile(State& state, const lv_advanced_keyboard_language_profile_t& profile, size_t index,
+                  PredictorOwner next)
+{
+    auto* root = state.root; const auto instance = state.instance;
+    const auto* previous_language = lv_advanced_keyboard_get_language(root);
+    const bool previous_direction = lv_advanced_keyboard_get_right_to_left(root);
+    auto* previous_predictor = state.predictor;
+    PredictorOwner previous_owner(state.owned_predictor);
+    state.owned_predictor = next.release(); state.predictor = state.owned_predictor;
+    state.changing_language = true;
+    // Layout refresh can ask for suggestions synchronously, so the matching
+    // dictionary is installed first. The previous workspace remains alive until
+    // the layout/direction update succeeds, allowing a safe rollback on failure.
+    const bool changed = espos::keyboard::view::set_typing_view_language(root, profile.language);
+    if (!Alive(root, instance)) return false;
+    if (!changed) {
+        PredictorOwner failed(state.owned_predictor);
+        state.owned_predictor = previous_owner.release(); state.predictor = previous_predictor;
+        espos::keyboard::view::set_typing_view_language(root, previous_language);
+        if (!Alive(root, instance)) return false;
+        espos::keyboard::view::set_typing_view_right_to_left(root, previous_direction);
+        if (!Alive(root, instance)) return false;
+        state.styled_font = nullptr; Style(state);
+        if (Alive(root, instance)) state.changing_language = false;
+        return false;
+    }
+    espos::keyboard::view::set_typing_view_right_to_left(root, profile.right_to_left);
+    if (!Alive(root, instance)) return false;
+    state.active_language = index;
+    // The low-level layout refresh resets private key/suggestion fonts. Force
+    // the authored root font back even when its cached pointer did not change.
+    state.styled_font = nullptr;
+    Style(state); if (!Alive(root, instance)) return false;
+    InvalidateSpelling(state); UpdateLookup(state);
+    if (!Alive(root, instance)) return false;
+    state.changing_language = false;
+    return true;
+}
+bool SelectProfile(State& state, size_t index)
+{
+    if (state.changing_language || index >= state.languages.size()) return false;
+    if (state.active_language == index) { CloseLanguageMenu(state); return true; }
+    const auto profile = state.languages[index];
+    auto predictor = CreateProfilePredictor(profile);
+    if ((profile.use_builtin_trie || profile.trie) && !predictor) return false;
+    if (!ApplyProfile(state, profile, index, std::move(predictor))) return false;
+    CloseLanguageMenu(state); return true;
+}
+bool SetProfiles(State& state, const lv_advanced_keyboard_language_profile_t* input, size_t count,
+                 const char* initial)
+{
+    if (state.changing_language || count > espos::keyboard::keyboard_language_count() || (count && !input)) return false;
+    auto* root = state.root; const auto instance = state.instance;
+    if (!count) {
+        CloseLanguageMenu(state);
+        if (!espos::keyboard::view::set_typing_view_language_button(root, nullptr, nullptr) || !Alive(root, instance)) return false;
+        if (!state.languages.empty()) {
+            state.languages.clear(); state.active_language = SIZE_MAX;
+            PredictorOwner previous(state.owned_predictor);
+            state.owned_predictor = nullptr; state.predictor = nullptr;
+            InvalidateSpelling(state); UpdateLookup(state);
+        }
+        return Alive(root, instance);
+    }
+    std::vector<lv_advanced_keyboard_language_profile_t> profiles;
+    try {
+        profiles.reserve(count);
+        for (size_t index = 0; index < count; ++index) {
+            auto profile = input[index]; profile.language = CanonicalLanguage(profile.language);
+            if (!profile.language || std::any_of(profiles.begin(), profiles.end(), [&](const auto& known) {
+                return known.language == profile.language;
+            })) return false;
+            profiles.push_back(profile);
+        }
+    }
+    catch (...) { return false; }
+    const auto* selected = initial ? initial : lv_advanced_keyboard_get_language(root);
+    size_t active = SIZE_MAX;
+    for (size_t index = 0; index < profiles.size(); ++index)
+        if (!std::strcmp(profiles[index].language, selected)) { active = index; break; }
+    if (active == SIZE_MAX) { if (initial) return false; active = 0; }
+    if (active == state.active_language && profiles.size() == state.languages.size() &&
+        std::equal(profiles.begin(), profiles.end(), state.languages.begin(), SameProfile)) return true;
+    for (const auto& profile : profiles) if (!ValidProfileModel(profile)) return false;
+    auto predictor = CreateProfilePredictor(profiles[active]);
+    if ((profiles[active].use_builtin_trie || profiles[active].trie) && !predictor) return false;
+    const bool had_button = espos::keyboard::view::typing_view_language_button(root) != nullptr;
+    if (count > 1 && !espos::keyboard::view::set_typing_view_language_button(root, OpenLanguageMenu, &state)) return false;
+    if (!Alive(root, instance)) return false;
+    CloseLanguageMenu(state);
+    auto previous = std::move(state.languages); const auto previous_active = state.active_language;
+    state.languages = std::move(profiles);
+    if (!ApplyProfile(state, state.languages[active], active, std::move(predictor))) {
+        if (Alive(root, instance)) {
+            state.languages = std::move(previous); state.active_language = previous_active;
+            if (!had_button) espos::keyboard::view::set_typing_view_language_button(root, nullptr, nullptr);
+        }
+        return false;
+    }
+    if (count == 1) espos::keyboard::view::set_typing_view_language_button(root, nullptr, nullptr);
+    return Alive(root, instance);
+}
 }
 namespace espos::keyboard {
 void ReadAuthoredKeyboardView(lv_obj_t* object, lv_point_t& position, lv_point_t& scroll, bool& floating)
@@ -807,13 +1117,34 @@ bool lv_advanced_keyboard_is_instance(lv_obj_t* object) { return Data(object)!=n
 lv_obj_t* lv_advanced_keyboard_get_textarea(lv_obj_t* object) { return Data(object) ? espos::keyboard::view::typing_view_editor(object) : nullptr; }
 lv_obj_t* lv_advanced_keyboard_get_keyboard(lv_obj_t* object) { return Data(object) ? espos::keyboard::view::typing_view_keyboard(object) : nullptr; }
 bool lv_advanced_keyboard_set_language(lv_obj_t* object, const char* language) {
-    if (!Data(object) || !espos::keyboard::view::set_typing_view_language(object, language)) return false;
-    Style(*Data(object)); InvalidateSpelling(*Data(object)); return true;
+    auto* state = Data(object);
+    if (!state || !language || state->changing_language) return false;
+    if (!state->languages.empty()) {
+        for (size_t index = 0; index < state->languages.size(); ++index)
+            if (!std::strcmp(state->languages[index].language, language)) return SelectProfile(*state, index);
+        return false;
+    }
+    const auto instance = state->instance;
+    if (!espos::keyboard::view::set_typing_view_language(object, language) || !Alive(object, instance)) return false;
+    state->styled_font = nullptr;
+    Style(*state); if (!Alive(object, instance)) return false;
+    InvalidateSpelling(*state); return Alive(object, instance);
 }
 const char* lv_advanced_keyboard_get_language(lv_obj_t* object) { return Data(object) ? espos::keyboard::keyboard_language(espos::keyboard::view::typing_view_keyboard(object)) : ""; }
 size_t lv_advanced_keyboard_language_count(void) { return espos::keyboard::keyboard_language_count(); }
 const char* lv_advanced_keyboard_language_id(size_t index) { return espos::keyboard::keyboard_language_id(index); }
 const char* lv_advanced_keyboard_language_name(size_t index) { return espos::keyboard::keyboard_language_name(index); }
+bool lv_advanced_keyboard_set_language_profiles(lv_obj_t* object,
+    const lv_advanced_keyboard_language_profile_t* profiles, size_t count, const char* initial_language)
+{
+    auto* state = Data(object); return state && SetProfiles(*state, profiles, count, initial_language);
+}
+size_t lv_advanced_keyboard_get_language_profile_count(lv_obj_t* object)
+{ const auto* state = Data(object); return state ? state->languages.size() : 0; }
+const char* lv_advanced_keyboard_get_language_profile_language(lv_obj_t* object, size_t index)
+{ const auto* state = Data(object); return state && index < state->languages.size() ? state->languages[index].language : nullptr; }
+lv_obj_t* lv_advanced_keyboard_get_language_button(lv_obj_t* object)
+{ return Data(object) ? espos::keyboard::view::typing_view_language_button(object) : nullptr; }
 void lv_advanced_keyboard_set_right_to_left(lv_obj_t* object, bool enabled) { if (Data(object)) espos::keyboard::view::set_typing_view_right_to_left(object, enabled); }
 bool lv_advanced_keyboard_get_right_to_left(lv_obj_t* object) { return Data(object) && espos::keyboard::view::typing_view_right_to_left(object); }
 bool lv_advanced_keyboard_bind_textarea(lv_obj_t* object, lv_obj_t* field)
@@ -867,6 +1198,11 @@ bool lv_advanced_keyboard_get_hide_on_defocus(lv_obj_t* object) { auto* state = 
 void lv_advanced_keyboard_set_predictor(lv_obj_t* object, lv_advanced_keyboard_predictor_t* predictor)
 {
     if (auto* state = Data(object)) {
+        if (state->changing_language || (!state->languages.empty() && predictor && predictor == state->predictor)) return;
+        const auto instance = state->instance;
+        CloseLanguageMenu(*state);
+        if (!espos::keyboard::view::set_typing_view_language_button(object, nullptr, nullptr) || !Alive(object, instance)) return;
+        state->languages.clear(); state->active_language = SIZE_MAX;
 #if LVSERIAL_USE_ADVANCED_KEYBOARD_PREDICTION
         if (state->owned_predictor && state->owned_predictor != predictor) {
             lv_advanced_keyboard_predictor_destroy(state->owned_predictor);

@@ -28,6 +28,45 @@ active field and its text and resets Shift and the current page. The prediction
 trie is separate; the bundled vocabulary is English, so load an appropriate
 trie for other languages. No extra dictionary is implied by a key layout.
 
+For an application with several enabled languages, configure language profiles
+instead. Each profile pairs a supported language ID with immutable NGTR/NGIX
+bytes and its preferred text direction. The following example assumes the
+application has supplied `french_ngtr` / `french_ngix` arrays and their byte sizes:
+
+```c
+const lv_advanced_keyboard_language_profile_t languages[] = {
+    {"en-US", NULL, 0, NULL, 0, true, false},
+    {"fr-FR", french_ngtr, french_ngtr_size, french_ngix, french_ngix_size, false, false}
+};
+bool ready = lv_advanced_keyboard_set_language_profiles(keyboard, languages, 2, "en-US");
+```
+
+The widget copies the descriptors and canonical language IDs. The model/index
+spans remain borrowed and must stay readable until profiles are cleared or
+replaced and their active predictor is detached. NGTR v3/v4 require a matching
+NGIX index; v2 does not. `use_builtin_trie` selects the optional English built-in
+dictionary without supplying spans. Empty spans with that flag false select a
+layout without prediction, including in prediction-disabled builds.
+
+With two or more profiles, a **Lang** key opens a scrollable list of only the
+enabled languages. Choosing a row switches its layout, trie and RTL preference
+while preserving text, cursor, selected field and numeric/case restrictions.
+Pending Pinyin composition is cleared. The popup uses ordinary objects, buttons
+and labels; no list, dropdown or flex layout is required. Closing the keyboard,
+switching targets or screens, or deleting either owner dismisses the menu.
+The field's authored font remains intact and must cover the enabled scripts.
+
+Only the active profile retains a prediction workspace. A new workspace is
+prepared before the previous one is released so a failed allocation leaves the
+working language available. Malformed models, duplicate or unsupported IDs and
+an unknown initial language are rejected before replacing the configuration.
+While profiles are present, `lv_advanced_keyboard_set_language()` selects only
+configured languages and loads their dictionaries too. Passing count zero to
+`set_language_profiles` removes the selector and its predictor; replacing the
+predictor through `lv_advanced_keyboard_set_predictor` returns to the ordinary
+single-language API. Menu selections emit `LV_EVENT_VALUE_CHANGED` with the
+selected static language ID. Programmatic setters do not emit that user event.
+
 Additional layouts are Mandarin Chinese Pinyin (`zh-CN`), Arabic (`ar-SA`), Hindi
 (`hi-IN`), Bengali (`bn-BD`), Indonesian (`id-ID`), Urdu (`ur-PK`) and Russian
 (`ru-RU`), plus Greek QWERTY (`el-GR`) with an accented-letter page. Mandarin has an independent Pinyin preedit buffer and paged Chinese

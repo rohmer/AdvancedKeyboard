@@ -68,6 +68,15 @@ Portuguese, Greek, Mandarin Pinyin, Arabic, Hindi, Bengali, Indonesian, Urdu and
 Russian. `lv_advanced_keyboard_set_language()` selects a layout; a prediction
 model is a separate choice. The default built-in model is a small English model.
 
+Applications can configure `lv_advanced_keyboard_set_language_profiles()` to
+bind each enabled layout to its own trie/index spans and RTL preference. Two or
+more profiles add a **Lang** key to the suggestion bar. Its menu lists only those
+languages; choosing one switches the layout and dictionary together while
+retaining the active textarea, text, Unicode cursor and input restriction.
+Selection can be repeated without retaining inference workspaces for inactive
+models. One profile has no selector. See [the runtime guide](src/README.md) for
+the C configuration and model-lifetime contract.
+
 For additional script fonts and Mandarin composition in CMake:
 
 ```cmake

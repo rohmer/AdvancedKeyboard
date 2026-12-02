@@ -32,6 +32,37 @@ const char* lv_advanced_keyboard_get_language(lv_obj_t* object);
 size_t lv_advanced_keyboard_language_count(void);
 const char* lv_advanced_keyboard_language_id(size_t index);
 const char* lv_advanced_keyboard_language_name(size_t index);
+/* Optional language profiles select a layout and its dictionary together.
+ * The descriptor array is copied, but model/index bytes are immutable borrowed
+ * spans and must outlive this configuration. NULL spans mean no dictionary;
+ * use_builtin_trie selects the optional built-in English dictionary instead.
+ * NGTR v3/v4 spans require their matching NGIX index; v2 needs no index.
+ * Only the active profile owns an inference workspace. At most one profile per
+ * supported language is allowed. Invalid profiles or allocation failures leave
+ * the previous configuration unchanged. A NULL initial_language keeps the
+ * current language when available, otherwise it selects the first profile.
+ * More than one profile shows a Lang button with only the configured choices.
+ * Selecting a menu choice emits VALUE_CHANGED with its static language ID.
+ * set_language() also selects the matching profile while profiles are present.
+ * count == 0 clears profiles and their predictor, preserving layout/text/caret;
+ * replacing the predictor returns to ordinary single-language configuration.
+ * Reattaching the same non-NULL active predictor is a no-op. */
+typedef struct {
+    const char* language;
+    const void* trie;
+    size_t trie_size;
+    const void* index;
+    size_t index_size;
+    bool use_builtin_trie;
+    bool right_to_left;
+} lv_advanced_keyboard_language_profile_t;
+bool lv_advanced_keyboard_set_language_profiles(lv_obj_t* object,
+    const lv_advanced_keyboard_language_profile_t* profiles, size_t count,
+    const char* initial_language);
+size_t lv_advanced_keyboard_get_language_profile_count(lv_obj_t* object);
+const char* lv_advanced_keyboard_get_language_profile_language(lv_obj_t* object, size_t index);
+/* Borrowed button pointer, NULL in single-language mode. Do not delete it. */
+lv_obj_t* lv_advanced_keyboard_get_language_button(lv_obj_t* object);
 /* Logical Unicode order is preserved. Arabic/Urdu start with RTL enabled;
  * switching to other layouts starts LTR. Applies direction to the active field
  * and subsequent targets. Its authored font is retained. */

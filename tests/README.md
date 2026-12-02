@@ -30,6 +30,14 @@ must never prevent a word that fits or cause neighboring text to be truncated.
 This test uses real LVGL textareas; it is omitted from headless builds. See
 the widget configuration examples in [BUILD.md](../BUILD.md).
 
+The same configuration builds `AdvancedKeyboardLanguageSelectorPublicC`, which
+exercises model-free language switching and safe target deletion through the C
+API, including with prediction disabled. Prediction-enabled builds with the
+built-in model also provide `AdvancedKeyboardLanguageProfiles`: repeated real
+language-menu changes between separate English/French dictionaries, allocation
+balance, atomic failure handling, Unicode caret preservation, RTL/numeric and
+Mandarin bar layouts, and screen/keyboard deletion cleanup.
+
 The suites cover legacy and radix decoding, codec/index byte parity, cached
 node/count/score metadata, Unicode prediction, autocorrect decisions, per-query
 C++ allocations, a real C consumer, modified Kneser–Ney normalization/external
