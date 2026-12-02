@@ -27,6 +27,37 @@ checked before reuse. Unchecking reuse preserves the selected path but bypasses
 the cache. Existing caches in the old temporary folder are left untouched; select
 that folder to reuse them, or allow the first run to populate the permanent cache.
 
+### Saved trie recipes
+
+The generator's **Recipes** tab bundles multiple models with independent settings
+into a batch. To create one:
+
+1. Set the corpus, output file, language, budget and other options in **Model settings**.
+2. Open **Recipes**, click **New…**, name the recipe, then **Add current settings**.
+3. Return to **Model settings** to configure another model with its own output file,
+   and add it to the recipe. Repeat for all required models.
+4. Click **Run recipe** to generate the checked models in their listed order.
+
+Select a model and choose **Edit settings** to load its snapshot into the editor.
+After editing, return to **Recipes** and click **Update from settings**. Models can
+be renamed, duplicated, reordered, removed or unchecked. Changes are saved
+automatically in `%LOCALAPPDATA%\espos-ngram-dotnet\recipes.json`, and the selected
+recipe is remembered. **Export…** writes a recipe JSON file; **Import…** creates a
+separate copy. These files reference the corpus, output and cache locations.
+
+Each model stores its corpus inputs and recursion choice, language and filtering,
+output and extra profiles, format/scoring, unigram/bigram/trigram limits, worker
+count, RAM budget, low-memory mode and cache choice/location. Compatible jobs
+reuse the selected disk cache. Jobs run sequentially to keep one generation
+workspace active at a time. The table shows each model's progress and result;
+the footer shows overall progress and estimated remaining time.
+
+All enabled models are validated before generation begins, including conflicting
+primary, profile and index output paths. Existing outputs receive one overwrite
+confirmation for the batch. **Continue after errors** controls whether later
+models run after a failure. **Stop** cancels the active model and skips the
+remaining models; already completed outputs remain available.
+
 **Modified Kneser-Ney** is an explicit radix scoring option. It trains interpolated trigram probabilities and normalizes backoff after pruning. French validation showed some larger-profile next-word gains, alongside small-profile vocabulary/completion and correction costs. It adds training/metadata work and is not universally more accurate; benchmark the language and profile you intend to deploy. Counts stays the default. `tools/benchmarks/README.md` describes the evaluation method.
 
 The generation-engine label reports the available backend and full helper path. Put `UICreatorModelGen.exe` beside the application, build it under an ancestor's `tools/NativeTrieGenerator/bin`, or set `UICREATOR_MODELGEN` to its executable. The new GUI format/scoring, RAM and batch controls require a current native helper, which is checked for supported capabilities. Missing or outdated helpers produce a clear error. The managed C# CLI remains available for its original options; failed native runs do not silently start a second full generation. Progress and Stop remain connected to the UI. Temporary counts use local storage, and completed output files are replaced atomically individually; a batch/model-index pair is not one filesystem transaction.

@@ -11,6 +11,8 @@ internal sealed record UiSettings(
 
 internal sealed class UiSettingsStore(string? path = null)
 {
+    internal string SettingsFilePath => Path.GetFullPath(file);
+    internal string SettingsDirectory => Path.GetDirectoryName(SettingsFilePath)!;
     internal static string DefaultCacheDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "espos-ngram-dotnet", "cache");
 

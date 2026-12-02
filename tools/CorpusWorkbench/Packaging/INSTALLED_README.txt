@@ -31,6 +31,14 @@ folder %LOCALAPPDATA%\espos-ngram-dotnet\cache. The selected location is saved
 between runs. Leave Reuse counts and trained models checked to use it; changing
 trie size can reuse the existing counts. The folder is created on first use.
 
+The Trie generator's Recipes tab saves batches of models with their complete
+settings. Create a recipe, use Add current settings for each model, then Run
+recipe. Each model needs its own output file. Edit settings loads a model back
+into the editor; Update from settings saves that edit into the recipe. Recipes
+are remembered in %LOCALAPPDATA%\espos-ngram-dotnet\recipes.json and can be
+imported/exported as JSON. Models run sequentially and reuse compatible caches.
+Stop keeps completed outputs and skips the rest of the batch.
+
 The offensive-word filter is checked by default and uses only the chosen
 language's curated starter list. These lists are not exhaustive and require
 context/language review; their README and original attribution remain under
