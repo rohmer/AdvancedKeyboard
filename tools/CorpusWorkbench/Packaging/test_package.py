@@ -152,8 +152,17 @@ class WorkbenchPackagingTests(unittest.TestCase):
             with self.subTest(capabilities=capabilities), self.assertRaises(ValueError):
                 PACKAGE.validate_helper_capabilities(capabilities)
 
+    def test_windows_file_versions_accept_three_or_four_release_components(self):
+        self.assertEqual(PACKAGE.numeric_file_version("1.0.0"), "1.0.0.0")
+        self.assertEqual(PACKAGE.numeric_file_version("0.9.6.3"), "0.9.6.3")
+        for release in ("1.0", "1.0.0.0.0", "1.0.0-beta", "1.-1.0", "1.0.65536", "1.0.0.65536", "v1.0.0"):
+            with self.subTest(release=release), self.assertRaises(ValueError):
+                PACKAGE.numeric_file_version(release)
+
     def test_architecture_drives_publish_nsis_filename_and_producer_manifest(self):
         for architecture in ("x64", "x86"):
+            version = "1.0.0" if architecture == "x64" else "0.9.6.2"
+            file_version = "1.0.0.0" if architecture == "x64" else version
             payload = self.payload(architecture)
             native = self.root / (architecture + "-native")
             native.mkdir()
@@ -172,17 +181,25 @@ class WorkbenchPackagingTests(unittest.TestCase):
             with mock.patch.object(PACKAGE.subprocess, "run", side_effect=run), mock.patch.object(PACKAGE, "copy_tree"), \
                     mock.patch.object(PACKAGE, "add_notices"), mock.patch.object(PACKAGE, "source_state", return_value={"sourceRevision": "a" * 40, "sourceDirty": False}), \
                     mock.patch("builtins.print"):
-                PACKAGE.main(["--version", "0.9.6.2", "--architecture", architecture, "--native-runtime", str(native),
+                PACKAGE.main(["--version", version, "--architecture", architecture, "--native-runtime", str(native),
                               "--nsis", str(nsis), "--build-root", str(build), "--publish-directory", str(payload)])
             publish = next(command for command in calls if command[0] == "dotnet")
             self.assertEqual(publish[publish.index("-r") + 1], "win-" + architecture)
+            self.assertIn("-p:Version=" + version, publish)
+            self.assertIn("-p:FileVersion=" + file_version, publish)
+            self.assertIn("-p:AssemblyVersion=" + file_version, publish)
             self.assertIn("/DTARGET_ARCH=" + architecture, next(command for command in calls if command[0] == str(nsis)))
+            self.assertIn("/DFILE_VERSION=" + file_version, next(command for command in calls if command[0] == str(nsis)))
             result = json.loads((build / "package-result.json").read_text())
-            self.assertEqual(result["file"], f"CorpusWorkbench-0.9.6.2-windows-{architecture}-setup.exe")
+            self.assertEqual(result["file"], f"CorpusWorkbench-{version}-windows-{architecture}-setup.exe")
+            self.assertEqual(result["version"], version)
+            self.assertEqual(result["fileVersion"], file_version)
             self.assertEqual(result["runtimeIdentifier"], "win-" + architecture)
             self.assertEqual(result["sha256"], PACKAGE.digest(Path(result["installer"])))
             installed = json.loads((Path(result["payload"]) / "install-manifest.json").read_text())
             self.assertEqual(installed["runtimeIdentifier"], "win-" + architecture)
+            self.assertEqual(installed["version"], version)
+            self.assertEqual(installed["fileVersion"], file_version)
             self.assertEqual(installed["applicationIcon"], {
                 "resource": "CorpusWorkbench.AppIcon.ico", "sha256": PACKAGE.digest(PACKAGE.ICON_FILE)})
             self.assertEqual(result["applicationIcon"], installed["applicationIcon"])
@@ -191,13 +208,15 @@ class WorkbenchPackagingTests(unittest.TestCase):
     def test_real_nsis_compiler_builds_both_architectures_with_matching_os_guards(self):
         compiler = os.environ.get("ADVKBD_TEST_NSIS") or shutil.which("makensis")
         for architecture in ("x64", "x86"):
+            version = "1.0.0" if architecture == "x64" else "0.9.6.2"
+            file_version = "1.0.0.0" if architecture == "x64" else version
             payload = self.payload(architecture)
             (payload / "LICENSE.txt").write_text("Test fixture license", encoding="utf-8")
             records = PACKAGE.inventory(payload)
             (payload / "install-manifest.json").write_text("{}")
             include = self.root / (architecture + ".nsh")
             PACKAGE.write_file_macros(payload, records, include)
-            command = [compiler, "/V2", "/DRELEASE_VERSION=0.9.6.2", "/DTARGET_ARCH=" + architecture,
+            command = [compiler, "/V2", "/DRELEASE_VERSION=" + version, "/DFILE_VERSION=" + file_version, "/DTARGET_ARCH=" + architecture,
                        "/DPAYLOAD_ROOT=" + str(payload), "/DFILES_INCLUDE=" + str(include),
                        "/DOUTPUT_FILE=" + str(self.root / (architecture + ".exe")), str(PACKAGE.HERE / "Installer.nsi")]
             result = subprocess.run(command, capture_output=True, text=True)
@@ -207,6 +226,8 @@ class WorkbenchPackagingTests(unittest.TestCase):
             self.assertEqual("Corpus Workbench requires 64-bit Windows." in processed, architecture == "x64")
             self.assertIn("SetRegView " + ("64" if architecture == "x64" else "32"), processed)
             self.assertIn('"RuntimeIdentifier" "win-' + architecture + '"', processed)
+            self.assertIn('VIProductVersion "' + file_version + '"', processed)
+            self.assertIn('VIAddVersionKey "ProductVersion" "' + version + '"', processed)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,10 @@ Unicode true
 !ifndef RELEASE_VERSION
 !error "Define RELEASE_VERSION"
 !endif
+!ifndef FILE_VERSION
+; Preserve direct builds of the original four-component releases.
+!define FILE_VERSION "${RELEASE_VERSION}"
+!endif
 !ifndef PAYLOAD_ROOT
 !error "Define PAYLOAD_ROOT"
 !endif
@@ -39,10 +43,10 @@ SetCompressor /SOLID lzma
 BrandingText "ESP-OS Corpus Workbench"
 ShowInstDetails show
 ShowUninstDetails show
-VIProductVersion "${RELEASE_VERSION}"
+VIProductVersion "${FILE_VERSION}"
 VIAddVersionKey "ProductName" "Corpus Workbench"
 VIAddVersionKey "FileDescription" "Corpus Workbench Windows ${TARGET_ARCH} installer"
-VIAddVersionKey "FileVersion" "${RELEASE_VERSION}"
+VIAddVersionKey "FileVersion" "${FILE_VERSION}"
 VIAddVersionKey "ProductVersion" "${RELEASE_VERSION}"
 VIAddVersionKey "LegalCopyright" "Corpus Workbench contributors"
 

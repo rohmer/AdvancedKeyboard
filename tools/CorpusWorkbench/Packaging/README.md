@@ -20,12 +20,17 @@ checksums. Supply a verified native runtime folder containing the selected archi
 `vcruntime140_1.dll` (x64 only; the normal Creator runtime contains these files).
 
 ```powershell
-python tools/CorpusWorkbench/Packaging/build_installer.py --version 0.9.6.3 --architecture x64 `
+python tools/CorpusWorkbench/Packaging/build_installer.py --version 1.0.0 --architecture x64 `
   --native-runtime C:\verified-native-runtime --nsis C:\NSIS\makensis.exe
 
-python tools/CorpusWorkbench/Packaging/build_installer.py --version 0.9.6.3 --architecture x86 `
+python tools/CorpusWorkbench/Packaging/build_installer.py --version 1.0.0 --architecture x86 `
   --native-runtime C:\verified-x86-runtime --nsis C:\NSIS\makensis.exe
 ```
+
+Release versions accept three or four numeric components. `1.0.0` stays unchanged
+in installer names, displayed versions and manifests; Windows PE resources and
+.NET assembly/file versions use `1.0.0.0`. Existing four-component releases keep
+their original numeric version.
 
 `--architecture` defaults to `x64`; the x86 setup supports 32-bit Windows and also
 runs on 64-bit Windows. Every native apphost, helper and bundled runtime DLL is

@@ -40,6 +40,16 @@ def digest(path: Path) -> str:
     return value.hexdigest()
 
 
+def numeric_file_version(release: str) -> str:
+    """Keep the public release spelling while supplying Windows' four fields."""
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?", release):
+        raise ValueError("Use three or four numeric release components")
+    parts = [int(part) for part in release.split(".")]
+    if any(part > 65535 for part in parts):
+        raise ValueError("Windows release components must be between 0 and 65535")
+    return ".".join(str(part) for part in parts + [0] * (4 - len(parts)))
+
+
 def source_state() -> dict:
     """Record the producer checkout without requiring Git in source archives."""
     try:
@@ -252,8 +262,10 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--stage-only", action="store_true")
     parser.add_argument("--nuget-packages", type=Path, default=Path(os.environ.get("NUGET_PACKAGES", str(Path.home() / ".nuget/packages"))))
     args = parser.parse_args(argv)
-    if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", args.version):
-        parser.error("Use four numeric release components")
+    try:
+        file_version = numeric_file_version(args.version)
+    except ValueError as error:
+        parser.error(str(error))
     validate_icon(ICON_FILE)
     suffix = "" if args.architecture == "x64" else "-" + args.architecture
     build = (args.build_root or ROOT / "build" / ("release-" + args.version + suffix)).resolve()
@@ -262,7 +274,7 @@ def main(argv: list[str] | None = None) -> None:
     if not args.skip_publish:
         subprocess.run(["dotnet", "publish", str(ROOT / "tools/CorpusWorkbench/CorpusWorkbench.csproj"), "-c", "Release",
             "-r", "win-" + args.architecture, "--self-contained", "true", "-p:RuntimeFrameworkVersion=" + RUNTIME_VERSION, "-p:CorpusWorkbenchRelease=true",
-            "-p:Version=" + args.version, "-p:FileVersion=" + args.version, "-p:AssemblyVersion=" + args.version,
+            "-p:Version=" + args.version, "-p:FileVersion=" + file_version, "-p:AssemblyVersion=" + file_version,
             "-p:AdvancedKeyboardToolsBuildRoot=" + str(build / "dotnet"), "-m:1", "-nr:false", "--ignore-failed-sources",
             "-o", str(publish)], check=True)
     payload = Path(tempfile.mkdtemp(prefix="payload-", dir=build)).resolve()
@@ -281,7 +293,7 @@ def main(argv: list[str] | None = None) -> None:
     capabilities = subprocess.run([str(payload / "UICreatorModelGen.exe"), "--capabilities"], check=True, capture_output=True, text=True)
     validate_helper_capabilities(json.loads(capabilities.stdout))
     records = inventory(payload)
-    manifest = {"format": 1, "product": "CorpusWorkbench", "version": args.version, "runtimeIdentifier": "win-" + args.architecture,
+    manifest = {"format": 1, "product": "CorpusWorkbench", "version": args.version, "fileVersion": file_version, "runtimeIdentifier": "win-" + args.architecture,
                 "selfContained": True, "runtimeFrameworkVersion": RUNTIME_VERSION, "files": records,
                 "applicationIcon": {"resource": ICON_RESOURCE, "sha256": digest(ICON_FILE)}}
     (payload / "install-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -292,13 +304,13 @@ def main(argv: list[str] | None = None) -> None:
     installer = packages / f"CorpusWorkbench-{args.version}-windows-{args.architecture}-setup.exe"
     result = {"payload": str(payload), "files": len(records), "payloadBytes": sum(item["bytes"] for item in records),
               "installer": str(installer), "include": str(include), "runtimeIdentifier": "win-" + args.architecture,
-              "architecture": args.architecture}
+              "architecture": args.architecture, "fileVersion": file_version}
     result.update(source_state())
     result["applicationIcon"] = manifest["applicationIcon"]
     if not args.stage_only:
         if args.nsis is None or not args.nsis.is_file():
             parser.error("Provide --nsis path/to/makensis.exe")
-        subprocess.run([str(args.nsis.resolve()), "/V2", "/DRELEASE_VERSION=" + args.version,
+        subprocess.run([str(args.nsis.resolve()), "/V2", "/DRELEASE_VERSION=" + args.version, "/DFILE_VERSION=" + file_version,
             "/DTARGET_ARCH=" + args.architecture, "/DPAYLOAD_ROOT=" + str(payload), "/DOUTPUT_FILE=" + str(installer), "/DFILES_INCLUDE=" + str(include),
             str(HERE / "Installer.nsi")], check=True)
         pe_native(payload / "CorpusWorkbench.exe", args.architecture)
