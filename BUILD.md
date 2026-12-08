@@ -125,6 +125,10 @@ to settings should react to READY/DEFOCUSED, after the numeric validator commits
 so they do not overwrite an incomplete editing draft. Programmatic changes and
 formatting use ASCII decimal without exponent notation. A 384-byte buffer passed
 to `lv_advanced_keyboard_format_numeric_value` covers every finite double.
+Use `lv_advanced_keyboard_parse_numeric_value` in application inspectors and
+adapters to read the same complete ASCII decimal syntax, including finite
+subnormals. Parsing preserves the process locale and leaves the output unchanged
+on failure; field-specific integer and range checks remain separate.
 
 ## Selected bundled models
 

@@ -32,8 +32,30 @@ int main(void)
     lv_display_t* display;
     lv_advanced_keyboard_numeric_config_t config = {true, -100, 100}, read;
     char normalized[32];
+    double parsed = 123;
+    size_t index;
+    char decimal[512];
+    static const char* invalid[] = {"", "+1", " 1", "1 ", "1e2", "1,2", "NaN", "inf", "-", "-.", ".", "1.2.3", "1-2", "0x1", "\xd9\xa1"};
     lv_init(); display = lv_display_create(480, 320);
     field = lv_textarea_create(lv_screen_active()); lv_textarea_set_one_line(field, true);
+    CHECK(lv_advanced_keyboard_parse_numeric_value("0.1", &parsed) && parsed == 0.1);
+    CHECK(lv_advanced_keyboard_parse_numeric_value("-42", &parsed) && parsed == -42);
+    CHECK(lv_advanced_keyboard_parse_numeric_value(".5", &parsed) && parsed == .5);
+    CHECK(lv_advanced_keyboard_parse_numeric_value("1.", &parsed) && parsed == 1);
+    for(index = 0; index < sizeof invalid / sizeof invalid[0]; ++index) {
+        parsed = 123;
+        CHECK(!lv_advanced_keyboard_parse_numeric_value(invalid[index], &parsed) && parsed == 123);
+    }
+    CHECK(!lv_advanced_keyboard_parse_numeric_value(NULL, &parsed));
+    CHECK(!lv_advanced_keyboard_parse_numeric_value("1", NULL));
+    memset(decimal, '9', sizeof decimal - 1); decimal[sizeof decimal - 1] = '\0';
+    CHECK(!lv_advanced_keyboard_parse_numeric_value(decimal, &parsed));
+    memset(decimal, '0', sizeof decimal - 1); decimal[1] = '.'; decimal[sizeof decimal - 2] = '1';
+    CHECK(!lv_advanced_keyboard_parse_numeric_value(decimal, &parsed));
+    CHECK(lv_advanced_keyboard_format_numeric_value(DBL_MAX, decimal, sizeof decimal));
+    CHECK(lv_advanced_keyboard_parse_numeric_value(decimal, &parsed) && parsed == DBL_MAX);
+    CHECK(lv_advanced_keyboard_format_numeric_value(nextafter(0.0, 1.0), decimal, sizeof decimal));
+    CHECK(lv_advanced_keyboard_parse_numeric_value(decimal, &parsed) && parsed == nextafter(0.0, 1.0));
     CHECK(lv_advanced_keyboard_configure_textarea_numeric(field, &config, -10));
     CHECK(value(field) == -10 && !strcmp(lv_textarea_get_text(field), "-10"));
     CHECK(lv_advanced_keyboard_get_textarea_numeric_config(field, &read) && read.integer && read.minimum == -100 && read.maximum == 100);
@@ -111,6 +133,10 @@ int main(void)
         CHECK(lv_advanced_keyboard_set_textarea_numeric_value(field, 12.5));
         CHECK(!strcmp(lv_textarea_get_text(field), "12.5"));
         CHECK(lv_advanced_keyboard_commit_textarea_numeric(field) && value(field) == 12.5);
+        CHECK(lv_advanced_keyboard_parse_numeric_value("-0.125", &parsed) && parsed == -0.125);
+        CHECK(!lv_advanced_keyboard_parse_numeric_value("12,5", &parsed));
+        CHECK(lv_advanced_keyboard_format_numeric_value(nextafter(0.0, 1.0), decimal, sizeof decimal));
+        CHECK(lv_advanced_keyboard_parse_numeric_value(decimal, &parsed) && parsed == nextafter(0.0, 1.0));
     }
     setlocale(LC_NUMERIC, "C");
     CHECK(lv_advanced_keyboard_set_textarea_input_mode(field, LV_ADVANCED_KEYBOARD_INPUT_NUMERIC));

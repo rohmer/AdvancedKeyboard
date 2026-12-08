@@ -48,6 +48,12 @@ bool lv_advanced_keyboard_input_mode_is_numeric(lv_advanced_keyboard_input_mode_
  * notation. A buffer of 384 bytes covers every finite double. False for
  * invalid values, insufficient capacity or NULL output. */
 bool lv_advanced_keyboard_format_numeric_value(double value, char* output, size_t capacity);
+/* Complete portable ASCII decimal (optional leading '-', digits, one '.').
+ * Requires at least one digit; no whitespace, plus, exponent, comma or Unicode
+ * digits. Accepts finite double values including subnormals without changing
+ * the process locale. Overflow and nonzero underflow to zero fail. The output
+ * value is left unchanged on failure. Independent of field mode/range. */
+bool lv_advanced_keyboard_parse_numeric_value(const char* text, double* value);
 
 /* Works independently of a keyboard. The textarea owns its mode until deletion.
  * Existing accepted_chars/max_length filters still apply. Normalizes existing

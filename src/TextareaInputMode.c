@@ -445,7 +445,7 @@ bool lv_advanced_keyboard_format_numeric_value(double value, char* output, size_
 #undef NUMBER_PUT
     return true;
 }
-static bool parse_number(const input_mode_state* state, const char* text, double* value)
+bool lv_advanced_keyboard_parse_numeric_value(const char* text, double* value)
 {
     const char* next = text;
     const char* point = NULL;
@@ -454,10 +454,11 @@ static bool parse_number(const input_mode_state* state, const char* text, double
     double number;
     const char* decimal;
     char* localized = NULL;
-    if(*next == '-') { if(state->numeric.minimum >= 0) return false; ++next; }
+    if(!text || !value) return false;
+    if(*next == '-') ++next;
     for(; *next; ++next) {
         if(*next >= '0' && *next <= '9') { digit = true; if(*next != '0') nonzero = true; }
-        else if(*next == '.' && !state->numeric.integer && !point) point = next;
+        else if(*next == '.' && !point) point = next;
         else return false;
     }
     if(!digit) return false;
@@ -473,10 +474,17 @@ static bool parse_number(const input_mode_state* state, const char* text, double
     }
     errno = 0;
     number = strtod(localized ? localized : text, &end);
-    if(*end || (errno == ERANGE && number == 0 && nonzero) || !valid_number(&state->numeric, number)) {
+    if(*end || (errno == ERANGE && number == 0 && nonzero) || !isfinite(number)) {
         mode_free(localized); return false;
     }
     mode_free(localized); *value = number; return true;
+}
+static bool parse_number(const input_mode_state* state, const char* text, double* value)
+{
+    double number;
+    if((text[0] == '-' && state->numeric.minimum >= 0) || (state->numeric.integer && strchr(text, '.')) ||
+        !lv_advanced_keyboard_parse_numeric_value(text, &number) || !valid_number(&state->numeric, number)) return false;
+    *value = number; return true;
 }
 static bool text_fits(lv_obj_t* field, const char* text)
 {
@@ -568,4 +576,6 @@ bool lv_advanced_keyboard_commit_textarea_numeric(lv_obj_t* field)
 { (void)field; return false; }
 bool lv_advanced_keyboard_format_numeric_value(double value, char* output, size_t capacity)
 { (void)value; (void)output; (void)capacity; return false; }
+bool lv_advanced_keyboard_parse_numeric_value(const char* text, double* value)
+{ (void)text; (void)value; return false; }
 #endif
