@@ -74,18 +74,24 @@ constexpr Key numeric_row4[] = {number_key("."), number_key("0"),
     {"delete", LV_SYMBOL_BACKSPACE, 1, {ActionType::Backspace, nullptr, no_layout}, {ActionType::None, nullptr, no_layout}}};
 constexpr detail::Row numeric_rows[] = {{0, numeric_row1, 3}, {0, numeric_row2, 3}, {0, numeric_row3, 3}, {0, numeric_row4, 3}};
 constexpr Layout numeric_layout{numeric_rows, 4, no_layout};
-constexpr Key integer_row[] = { {"0", "0", 2, {ActionType::Insert, "0", no_layout}, {ActionType::None, nullptr, no_layout}}, numeric_row4[2] };
-constexpr Key signed_integer_row[] = { number_key("-"), number_key("0"), numeric_row4[2] };
+// Constrained number fields inherit the application font. Keep their delete
+// caption ASCII so a symbol font is never required by a Numeric Text Box.
+constexpr Key numeric_delete{"delete", "Del", 1, {ActionType::Backspace, nullptr, no_layout}, {ActionType::None, nullptr, no_layout}};
+constexpr Key float_row[] = {number_key("."), number_key("0"), numeric_delete};
+constexpr Key integer_row[] = { {"0", "0", 2, {ActionType::Insert, "0", no_layout}, {ActionType::None, nullptr, no_layout}}, numeric_delete };
+constexpr Key signed_integer_row[] = { number_key("-"), number_key("0"), numeric_delete };
 constexpr Key signed_float_row[] = {
     {"-", "-", .75, {ActionType::Insert, "-", no_layout}, {ActionType::None, nullptr, no_layout}},
     {".", ".", .75, {ActionType::Insert, ".", no_layout}, {ActionType::None, nullptr, no_layout}},
     {"0", "0", .75, {ActionType::Insert, "0", no_layout}, {ActionType::None, nullptr, no_layout}},
-    {"delete", LV_SYMBOL_BACKSPACE, .75, {ActionType::Backspace, nullptr, no_layout}, {ActionType::None, nullptr, no_layout}} };
+    {"delete", "Del", .75, {ActionType::Backspace, nullptr, no_layout}, {ActionType::None, nullptr, no_layout}} };
+constexpr detail::Row float_rows[] = {{0, numeric_row1, 3}, {0, numeric_row2, 3}, {0, numeric_row3, 3}, {0, float_row, 3}};
 constexpr detail::Row integer_rows[] = {{0, numeric_row1, 3}, {0, numeric_row2, 3}, {0, numeric_row3, 3}, {0, integer_row, 2}};
 constexpr detail::Row signed_integer_rows[] = {{0, numeric_row1, 3}, {0, numeric_row2, 3}, {0, numeric_row3, 3}, {0, signed_integer_row, 3}};
 constexpr detail::Row signed_float_rows[] = {{0, numeric_row1, 3}, {0, numeric_row2, 3}, {0, numeric_row3, 3}, {0, signed_float_row, 4}};
 constexpr Layout integer_layout{integer_rows, 4, no_layout};
 constexpr Layout signed_integer_layout{signed_integer_rows, 4, no_layout};
+constexpr Layout float_layout{float_rows, 4, no_layout};
 constexpr Layout signed_float_layout{signed_float_rows, 4, no_layout};
 constexpr Key language_key{"language", "", 1,
     {ActionType::None, nullptr, no_layout}, {ActionType::None, nullptr, no_layout}};
@@ -186,7 +192,7 @@ const Layout& active_layout(const KeyboardView& view)
 {
     if(view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC) return numeric_layout;
     if(view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_INTEGER) return view.numeric_sign ? signed_integer_layout : integer_layout;
-    if(view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_FLOAT) return view.numeric_sign ? signed_float_layout : numeric_layout;
+    if(view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_FLOAT) return view.numeric_sign ? signed_float_layout : float_layout;
     const auto& definition = *view.language->definition;
     const Layout& base = definition.layouts[view.base_layout];
     const bool shifted = view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_UPPERCASE ||

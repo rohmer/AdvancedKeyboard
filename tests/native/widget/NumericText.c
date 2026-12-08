@@ -96,7 +96,10 @@ int main(void)
     keyboard = lv_advanced_keyboard_create(lv_screen_active());
     lv_obj_set_size(keyboard, 480, 240); CHECK(lv_advanced_keyboard_set_textarea(keyboard, field));
     grid = lv_advanced_keyboard_get_keyboard(keyboard); lv_obj_update_layout(lv_screen_active());
-    CHECK(button(grid, "-") && button(grid, ".") && button(grid, "0") && button(grid, LV_SYMBOL_BACKSPACE));
+    CHECK(button(grid, "-") && button(grid, ".") && button(grid, "0") && button(grid, "Del") && !button(grid, LV_SYMBOL_BACKSPACE));
+    lv_textarea_set_cursor_pos(field, LV_TEXTAREA_CURSOR_LAST);
+    lv_obj_send_event(button(grid, "Del"), LV_EVENT_CLICKED, NULL);
+    CHECK(!strcmp(lv_textarea_get_text(field), "-12.3"));
     CHECK(lv_advanced_keyboard_set_textarea_numeric_value(field, -15.5));
     lv_textarea_set_cursor_pos(field, LV_TEXTAREA_CURSOR_LAST);
     lv_obj_send_event(button(grid, "-"), LV_EVENT_CLICKED, NULL);
@@ -104,15 +107,22 @@ int main(void)
     lv_obj_send_event(button(grid, "-"), LV_EVENT_CLICKED, NULL);
     CHECK(!strcmp(lv_textarea_get_text(field), "-15.5"));
     config.integer = true; CHECK(lv_advanced_keyboard_configure_textarea_numeric(field, &config, 0));
-    lv_obj_update_layout(lv_screen_active()); CHECK(button(grid, "-") && !button(grid, "."));
+    lv_obj_update_layout(lv_screen_active()); CHECK(button(grid, "-") && !button(grid, ".") && button(grid, "Del"));
     second = lv_textarea_create(lv_screen_active()); config.minimum = 0;
     CHECK(lv_advanced_keyboard_configure_textarea_numeric(second, &config, 0));
     CHECK(lv_advanced_keyboard_bind_textarea(keyboard, second));
     lv_textarea_set_text(field, "25"); lv_obj_send_event(second, LV_EVENT_CLICKED, NULL);
     CHECK(value(field) == 25 && lv_advanced_keyboard_get_textarea(keyboard) == second);
-    lv_obj_update_layout(lv_screen_active()); CHECK(!button(grid, "-") && !button(grid, "."));
+    lv_obj_update_layout(lv_screen_active()); CHECK(!button(grid, "-") && !button(grid, ".") && button(grid, "Del"));
     lv_textarea_set_text(second, "999"); lv_advanced_keyboard_close(keyboard);
     CHECK(value(second) == 0 && !strcmp(lv_textarea_get_text(second), "0") && lv_obj_is_hidden(keyboard));
+    config.integer = false;
+    CHECK(lv_advanced_keyboard_configure_textarea_numeric(second, &config, 12.5));
+    CHECK(lv_advanced_keyboard_set_textarea(keyboard, second)); lv_obj_update_layout(lv_screen_active());
+    CHECK(!button(grid, "-") && button(grid, ".") && button(grid, "Del") && !button(grid, LV_SYMBOL_BACKSPACE));
+    lv_textarea_set_cursor_pos(second, LV_TEXTAREA_CURSOR_LAST);
+    lv_obj_send_event(button(grid, "Del"), LV_EVENT_CLICKED, NULL);
+    CHECK(!strcmp(lv_textarea_get_text(second), "12."));
     lv_obj_delete(second); lv_obj_delete(keyboard);
 
     config.integer = false; config.minimum = -DBL_MAX; config.maximum = DBL_MAX;
