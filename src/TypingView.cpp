@@ -72,7 +72,13 @@ TypingView* live_views = nullptr;
 std::uint64_t next_direction_order = 0;
 void on_delete(lv_event_t* event);
 bool han_tokens(const TypingView& view) { return !std::strcmp(keyboard_language(view.keyboard), "zh-CN"); }
-bool numeric(const TypingView& view) { return keyboard_input_mode(view.keyboard) == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC; }
+bool numeric(const TypingView& view) { return lv_advanced_keyboard_input_mode_is_numeric(keyboard_input_mode(view.keyboard)); }
+void numeric_sign(TypingView& view)
+{
+    lv_advanced_keyboard_numeric_config_t config;
+    set_keyboard_numeric_sign(view.keyboard,
+        !lv_advanced_keyboard_get_textarea_numeric_config(view.editor, &config) || config.minimum < 0);
+}
 bool pinyin(const TypingView& view) { return LV_ADVANCED_KEYBOARD_USE_PINYIN && han_tokens(view) && !numeric(view); }
 TypingView* data(lv_obj_t* root)
 {
@@ -336,6 +342,7 @@ void on_edit(lv_event_t* event)
 {
     auto& view = *static_cast<TypingView*>(lv_event_get_user_data(event));
     const auto mode = lv_advanced_keyboard_get_textarea_input_mode(view.editor);
+    numeric_sign(view);
     if(keyboard_input_mode(view.keyboard) != mode) {
         set_keyboard_input_mode(view.keyboard, mode);
         clear_composition(view);
@@ -445,6 +452,11 @@ void finish(TypingView& view, bool commit)
         if (lv_obj_send_event(root, LV_EVENT_VALUE_CHANGED, nullptr) != LV_RESULT_OK) return;
     }
     auto* editor = view.editor;
+    if(editor) {
+        lv_advanced_keyboard_commit_textarea_numeric(editor);
+        if(!live_view(root, instance)) return;
+        if(!lv_obj_is_in_widget_tree(editor)) editor = nullptr;
+    }
     auto dismiss = [](TypingView& current) {
         if (current.dismiss) current.dismiss(current.dismiss_context);
         else {
@@ -523,6 +535,28 @@ void on_suggestion(lv_event_t* event)
     }
 }
 
+bool toggle_numeric_sign(TypingView& view)
+{
+    lv_advanced_keyboard_numeric_config_t config;
+    if(!lv_advanced_keyboard_get_textarea_numeric_config(view.editor, &config)) return false;
+    if(config.minimum >= 0) return true;
+    auto* field = view.editor;
+    const char* text = lv_textarea_get_text(field);
+    const bool negative = text[0] == '-';
+    const auto length = std::strlen(text);
+    auto* replacement = static_cast<char*>(lv_malloc(length + 2));
+    if(!replacement) return true;
+    const auto caret = lv_textarea_get_cursor_pos(field);
+    if(negative) std::memcpy(replacement, text + 1, length);
+    else { replacement[0] = '-'; std::memcpy(replacement + 1, text, length + 1); }
+    auto* root = view.root; const auto instance = view.instance;
+    lv_textarea_set_text(field, replacement);
+    lv_free(replacement);
+    auto* current = live_view(root, instance);
+    if(current && current->editor == field && lv_obj_is_in_widget_tree(field))
+        lv_textarea_set_cursor_pos(field, negative ? (std::max)(int32_t{0}, static_cast<int32_t>(caret) - 1) : static_cast<int32_t>(caret) + 1);
+    return true;
+}
 void on_key_input(lv_event_t* event)
 {
     const auto* input = static_cast<const KeyInput*>(lv_event_get_param(event));
@@ -532,6 +566,7 @@ void on_key_input(lv_event_t* event)
     if (!view.editor || lv_obj_has_state(view.editor, LV_STATE_DISABLED)) return;
     switch (input->kind) {
     case KeyInputKind::Insert:
+        if(input->text && !std::strcmp(input->text, "-") && toggle_numeric_sign(view)) break;
         if (input->text && input->text[0] && std::strchr(" \t\r\n.,!?;:", input->text[0]) && !correct_boundary(view)) return;
         if (view.editor) lv_textarea_add_text(view.editor, input->text);
         break;
@@ -744,6 +779,7 @@ bool set_typing_view_editor(lv_obj_t* root, lv_obj_t* editor)
             lv_obj_remove_event_cb_with_user_data(view->editor, on_direction_style, view);
         }
         view->editor = editor;
+        numeric_sign(*view);
         set_keyboard_input_mode(view->keyboard, lv_advanced_keyboard_get_textarea_input_mode(editor));
         clear_composition(*view);
         if (!apply_direction(*view)) return false;

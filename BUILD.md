@@ -89,6 +89,43 @@ label rewriting can change the editable text. Stock LVGL does not provide full
 Arabic/Urdu contextual shaping or Hindi/Bengali OpenType positioning in these
 editable fields. The Windows simulator uses the operating system's renderer.
 
+## Numeric text fields
+
+Configure an ordinary LVGL textarea as a bounded number field. The range and
+initial value are validated before the text changes; integer values and bounds
+must be exact integers between -9007199254740991 and 9007199254740991. Floats
+accept finite doubles. The example uses a signed integer field:
+
+```c
+lv_obj_t* field = lv_textarea_create(parent);
+lv_textarea_set_one_line(field, true);
+const lv_advanced_keyboard_numeric_config_t range = {true, -100, 100};
+if(!lv_advanced_keyboard_configure_textarea_numeric(field, &range, 0)) {
+    /* Report invalid configuration or allocation failure to the application. */
+}
+lv_advanced_keyboard_bind_textarea(keyboard, field);
+```
+
+Set `integer` to `false` for a decimal field. The numeric keyboard follows the
+active target: integers omit the decimal key, and a minus key appears only when
+the minimum is negative. Numeric fields hide language selection and prediction.
+The on-screen minus key toggles the sign without requiring the caret at the
+beginning; hardware input and pastes retain the leading-minus rule.
+The legacy `LV_ADVANCED_KEYBOARD_INPUT_NUMERIC` mode retains its unsigned decimal
+behavior without range validation.
+
+Typing and pasted text accept ASCII digits, a single leading minus where allowed,
+and one decimal point for floats. Empty text, `-`, `.` and `-.` can be temporary
+drafts. Enter, defocus, switching targets and closing the keyboard validate the
+draft; an invalid, nonfinite or out-of-range value restores the previous committed
+number. Values are never silently clamped. Read that committed number with
+`lv_advanced_keyboard_get_textarea_numeric_value`, or change it explicitly with
+`lv_advanced_keyboard_set_textarea_numeric_value`. Applications binding values
+to settings should react to READY/DEFOCUSED, after the numeric validator commits,
+so they do not overwrite an incomplete editing draft. Programmatic changes and
+formatting use ASCII decimal without exponent notation. A 384-byte buffer passed
+to `lv_advanced_keyboard_format_numeric_value` covers every finite double.
+
 ## Selected bundled models
 
 The catalog is `models/bundled/catalog.json`. To add only French 16 KiB and

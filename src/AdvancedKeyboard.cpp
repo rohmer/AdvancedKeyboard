@@ -328,7 +328,7 @@ void SpellDraw(lv_event_t* event)
     if (lv_event_get_code(event) == LV_EVENT_DELETE) { field.label = nullptr; return; }
     if (!state.spellcheck || !state.predictor || !field.field || !field.label ||
         lv_textarea_get_password_mode(field.field) ||
-        lv_advanced_keyboard_get_textarea_input_mode(field.field) == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC) return;
+        lv_advanced_keyboard_input_mode_is_numeric(lv_advanced_keyboard_get_textarea_input_mode(field.field))) return;
     if (field.dirty) RebuildSpelling(field);
     if (!field.characters) return;
     auto* layer = lv_event_get_layer(event);
@@ -531,6 +531,11 @@ bool Activate(State& state, lv_obj_t* field, bool focused)
 {
     auto* root = state.root;
     const auto instance = state.instance;
+    if(state.target && state.target != field) {
+        lv_advanced_keyboard_commit_textarea_numeric(state.target);
+        if(!Alive(root, instance)) return false;
+    }
+    if(field && !InTree(field)) return false;
     if (field && lv_obj_has_state(field, LV_STATE_DISABLED)) return false;
     if (state.target != field || !field) CloseLanguageMenu(state);
     if (!espos::keyboard::view::set_typing_view_editor(state.root, field)) return false;
@@ -579,7 +584,7 @@ void FieldEvent(lv_event_t* event)
     }
     else if (code == LV_EVENT_VALUE_CHANGED) {
         if (state.target == field && state.language_menu &&
-            lv_advanced_keyboard_get_textarea_input_mode(field) == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC) {
+            lv_advanced_keyboard_input_mode_is_numeric(lv_advanced_keyboard_get_textarea_input_mode(field))) {
             auto* root = state.root; const auto instance = state.instance;
             CloseLanguageMenu(state);
             if (!Alive(root, instance)) return;
@@ -733,7 +738,7 @@ void CorrectBoundary(void* context, lv_obj_t* editor)
 #if LVSERIAL_USE_ADVANCED_KEYBOARD_PREDICTION
     auto& state = *static_cast<State*>(context);
     if (!state.autocorrect || !state.predictor || state.lookup || !editor ||
-        lv_advanced_keyboard_get_textarea_input_mode(editor) == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC) return;
+        lv_advanced_keyboard_input_mode_is_numeric(lv_advanced_keyboard_get_textarea_input_mode(editor))) return;
     const auto* language = espos::keyboard::keyboard_language(espos::keyboard::view::typing_view_keyboard(state.root));
     const bool han = !std::strcmp(language, "zh-CN");
     const auto input = espos::keyboard::detail::capture_suggestion_text(editor, han);
@@ -845,7 +850,7 @@ void CheckLanguageMenu(lv_timer_t* timer)
 {
     auto& state = *static_cast<State*>(lv_timer_get_user_data(timer));
     if (!InTree(state.root) || !lv_obj_is_visible(state.root) || !state.target || state.languages.size() < 2 ||
-        lv_advanced_keyboard_get_textarea_input_mode(state.target) == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC)
+        lv_advanced_keyboard_input_mode_is_numeric(lv_advanced_keyboard_get_textarea_input_mode(state.target)))
         CloseLanguageMenu(state);
 }
 void OutsideLanguageMenu(lv_event_t* event)
@@ -882,7 +887,7 @@ void OpenLanguageMenu(void* context)
 {
     auto& state = *static_cast<State*>(context);
     if (state.languages.size() < 2 || state.changing_language || lv_obj_is_hidden(state.root) || !state.target ||
-        lv_advanced_keyboard_get_textarea_input_mode(state.target) == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC) return;
+        lv_advanced_keyboard_input_mode_is_numeric(lv_advanced_keyboard_get_textarea_input_mode(state.target))) return;
     if (state.language_menu) { CloseLanguageMenu(state); return; }
     auto* display = lv_obj_get_display(state.root);
     if (!display) return;

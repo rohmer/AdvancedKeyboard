@@ -27,6 +27,8 @@ void commit_en_us_keyboard_text(lv_obj_t* keyboard);
 // Restricts the displayed layout independently of its selected language.
 // Typing views follow the active textarea's mode automatically.
 void set_keyboard_input_mode(lv_obj_t* keyboard, lv_advanced_keyboard_input_mode_t mode);
+// Numeric Text Box ranges control sign-key availability independently of mode.
+void set_keyboard_numeric_sign(lv_obj_t* keyboard, bool enabled);
 lv_advanced_keyboard_input_mode_t keyboard_input_mode(lv_obj_t* keyboard);
 
 // An optional square globe key immediately left of Space, hidden in numeric

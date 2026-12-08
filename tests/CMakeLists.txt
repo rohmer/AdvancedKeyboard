@@ -61,6 +61,11 @@ add_test(NAME AdvancedKeyboardPublicC COMMAND advanced_keyboard_c_consumer)
 # These editing checks exercise the real LVGL textarea implementation. They
 # remain optional for headless engine/tool consumers without an LVGL target.
 if(TARGET AdvancedKeyboard::AdvancedKeyboard)
+    add_executable(advanced_keyboard_numeric_text_tests native/widget/NumericText.c)
+    set_target_properties(advanced_keyboard_numeric_text_tests PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED YES LINKER_LANGUAGE CXX)
+    target_link_libraries(advanced_keyboard_numeric_text_tests PRIVATE AdvancedKeyboard::AdvancedKeyboard)
+    add_test(NAME AdvancedKeyboardNumericTextPublicC COMMAND advanced_keyboard_numeric_text_tests)
+    set_tests_properties(AdvancedKeyboardNumericTextPublicC PROPERTIES TIMEOUT 30 LABELS "widget;editing;numeric;public-c")
     add_executable(advanced_keyboard_suggestion_text_tests native/widget/SuggestionText.cpp)
     target_compile_features(advanced_keyboard_suggestion_text_tests PRIVATE cxx_std_17)
     target_include_directories(advanced_keyboard_suggestion_text_tests PRIVATE "${keyboard_core}")

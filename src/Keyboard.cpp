@@ -74,6 +74,19 @@ constexpr Key numeric_row4[] = {number_key("."), number_key("0"),
     {"delete", LV_SYMBOL_BACKSPACE, 1, {ActionType::Backspace, nullptr, no_layout}, {ActionType::None, nullptr, no_layout}}};
 constexpr detail::Row numeric_rows[] = {{0, numeric_row1, 3}, {0, numeric_row2, 3}, {0, numeric_row3, 3}, {0, numeric_row4, 3}};
 constexpr Layout numeric_layout{numeric_rows, 4, no_layout};
+constexpr Key integer_row[] = { {"0", "0", 2, {ActionType::Insert, "0", no_layout}, {ActionType::None, nullptr, no_layout}}, numeric_row4[2] };
+constexpr Key signed_integer_row[] = { number_key("-"), number_key("0"), numeric_row4[2] };
+constexpr Key signed_float_row[] = {
+    {"-", "-", .75, {ActionType::Insert, "-", no_layout}, {ActionType::None, nullptr, no_layout}},
+    {".", ".", .75, {ActionType::Insert, ".", no_layout}, {ActionType::None, nullptr, no_layout}},
+    {"0", "0", .75, {ActionType::Insert, "0", no_layout}, {ActionType::None, nullptr, no_layout}},
+    {"delete", LV_SYMBOL_BACKSPACE, .75, {ActionType::Backspace, nullptr, no_layout}, {ActionType::None, nullptr, no_layout}} };
+constexpr detail::Row integer_rows[] = {{0, numeric_row1, 3}, {0, numeric_row2, 3}, {0, numeric_row3, 3}, {0, integer_row, 2}};
+constexpr detail::Row signed_integer_rows[] = {{0, numeric_row1, 3}, {0, numeric_row2, 3}, {0, numeric_row3, 3}, {0, signed_integer_row, 3}};
+constexpr detail::Row signed_float_rows[] = {{0, numeric_row1, 3}, {0, numeric_row2, 3}, {0, numeric_row3, 3}, {0, signed_float_row, 4}};
+constexpr Layout integer_layout{integer_rows, 4, no_layout};
+constexpr Layout signed_integer_layout{signed_integer_rows, 4, no_layout};
+constexpr Layout signed_float_layout{signed_float_rows, 4, no_layout};
 constexpr Key language_key{"language", "", 1,
     {ActionType::None, nullptr, no_layout}, {ActionType::None, nullptr, no_layout}};
 
@@ -138,6 +151,7 @@ struct KeyboardView {
     const lv_font_t* authored_font = nullptr;
     ShiftMode shift = ShiftMode::Off;
     lv_advanced_keyboard_input_mode_t input_mode = LV_ADVANCED_KEYBOARD_INPUT_ALPHANUMERIC;
+    bool numeric_sign = true;
     Slot language_slot{};
     KeyboardLanguageHandler language_handler = nullptr;
     void* language_context = nullptr;
@@ -171,6 +185,8 @@ void dismiss_variants(KeyboardView& view)
 const Layout& active_layout(const KeyboardView& view)
 {
     if(view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC) return numeric_layout;
+    if(view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_INTEGER) return view.numeric_sign ? signed_integer_layout : integer_layout;
+    if(view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_FLOAT) return view.numeric_sign ? signed_float_layout : numeric_layout;
     const auto& definition = *view.language->definition;
     const Layout& base = definition.layouts[view.base_layout];
     const bool shifted = view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_UPPERCASE ||
@@ -228,11 +244,11 @@ void refresh(KeyboardView& view, std::int32_t width, std::int32_t height)
 {
     dismiss_variants(view);
     const auto& layout = active_layout(view);
-    const double horizontal_scale = static_cast<double>(width) / (view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC ? 3 : view.language->definition->width);
+    const double horizontal_scale = static_cast<double>(width) / (lv_advanced_keyboard_input_mode_is_numeric(view.input_mode) ? 3 : view.language->definition->width);
     const double vertical_scale = static_cast<double>(height) / layout.row_count;
     std::size_t slot = 0;
     if (view.language_slot.button) lv_obj_set_hidden(view.language_slot.button,
-        view.input_mode == LV_ADVANCED_KEYBOARD_INPUT_NUMERIC);
+        lv_advanced_keyboard_input_mode_is_numeric(view.input_mode));
 
     for (std::size_t row = 0; row < layout.row_count; ++row) {
         const auto& definition = layout.rows[row];
@@ -769,11 +785,18 @@ void commit_en_us_keyboard_text(lv_obj_t* keyboard)
 void set_keyboard_input_mode(lv_obj_t* keyboard, lv_advanced_keyboard_input_mode_t mode)
 {
     auto* view = data(keyboard);
-    if(!view || mode < LV_ADVANCED_KEYBOARD_INPUT_ALPHANUMERIC || mode > LV_ADVANCED_KEYBOARD_INPUT_NUMERIC || view->input_mode == mode) return;
+    if(!view || mode < LV_ADVANCED_KEYBOARD_INPUT_ALPHANUMERIC || mode > LV_ADVANCED_KEYBOARD_INPUT_FLOAT || view->input_mode == mode) return;
     clear_pending(*view); dismiss_variants(*view);
     view->input_mode = mode; view->shift = ShiftMode::Off;
     view->base_layout = view->language->definition->initial_layout;
     refresh(*view);
+}
+void set_keyboard_numeric_sign(lv_obj_t* keyboard, bool enabled)
+{
+    auto* view = data(keyboard);
+    if(!view || view->numeric_sign == enabled) return;
+    view->numeric_sign = enabled;
+    if(lv_advanced_keyboard_input_mode_is_numeric(view->input_mode)) refresh(*view);
 }
 lv_advanced_keyboard_input_mode_t keyboard_input_mode(lv_obj_t* keyboard)
 {
